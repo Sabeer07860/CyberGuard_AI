@@ -1,6 +1,12 @@
+import json
 import os
 import re
 import joblib
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - optional fallback if dotenv missing
+    load_dotenv = None
 
 
 # =========================================================
@@ -10,9 +16,37 @@ import joblib
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_FILE = os.path.join(BASE_DIR, "model", "model.pkl")
 VECTORIZER_FILE = os.path.join(BASE_DIR, "model", "vectorizer.pkl")
+METADATA_FILE = os.path.join(BASE_DIR, "model", "model_metadata.json")
+DEFAULT_FALLBACK_THRESHOLD = 0.65
 
-# ML decision threshold
-ML_THRESHOLD = 0.65
+
+def get_default_threshold():
+    """Return AGGRESSION_THRESHOLD from .env if set, else calibrated model_metadata.json threshold."""
+    if load_dotenv is not None:
+        load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
+
+    env_value = os.getenv("AGGRESSION_THRESHOLD")
+    if env_value is not None and str(env_value).strip() != "":
+        try:
+            threshold = float(env_value)
+            if 0.0 < threshold < 1.0:
+                return threshold
+        except (ValueError, TypeError):
+            pass
+
+    try:
+        with open(METADATA_FILE, encoding="utf-8") as metadata_file:
+            threshold = float(json.load(metadata_file).get("threshold", DEFAULT_FALLBACK_THRESHOLD))
+        if 0.0 < threshold < 1.0:
+            return threshold
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    return DEFAULT_FALLBACK_THRESHOLD
+
+
+# ML decision threshold resolved from .env or model_metadata.json
+ML_THRESHOLD = get_default_threshold()
 
 
 # =========================================================
@@ -49,6 +83,14 @@ AGGRESSIVE_PHRASES = [
     "die yourself",
     "go die",
     "just die",
+    "nobody wants you here",
+    "waste of oxygen",
+    "wasting everyones oxygen",
+    "find you and hurt you",
+    "will hurt you",
+    "going to hurt you",
+    "i will kill you",
+    "going to kill you",
 
     # Joined forms
     "fuckoff",
@@ -73,15 +115,49 @@ vectorizer = joblib.load(VECTORIZER_FILE)
 print("CyberGuard ML model loaded successfully.")
 
 
+# Common obfuscated variants / typos mapped on whole-word boundaries
+OBFUSCATED_WORD_VARIANTS = {
+    "stopid": "stupid",
+    "stuped": "stupid",
+    "stpid": "stupid",
+    "stupd": "stupid",
+    "idiet": "idiot",
+    "ideot": "idiot",
+    "idot": "idiot",
+    "dummb": "dumb",
+    "losr": "loser",
+    "btch": "bitch",
+    "biatch": "bitch",
+    "bich": "bitch",
+    "ashole": "asshole",
+    "asshol": "asshole",
+    "fuk": "fuck",
+    "fck": "fuck",
+    "fvck": "fuck",
+    "phuck": "fuck",
+    "fcuk": "fuck",
+    "fuker": "fucker",
+    "fcker": "fucker",
+    "mothafucka": "motherfucker",
+    "motherfuker": "motherfucker",
+    "fuckyou": "fuck you",
+    "pusy": "pussy",
+    "cnt": "cunt",
+    "dik": "dick",
+    "dck": "dick",
+}
+
+_VARIANT_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(k) for k in OBFUSCATED_WORD_VARIANTS) + r")\b"
+)
+_SPACED_LETTERS_PATTERN = re.compile(r"\b([a-z](?:\s+[a-z]){2,})\b")
+
+
 # =========================================================
 # TEXT NORMALIZATION
 # =========================================================
-def normalize_text(text):
-    """
-    Normalize text before explicit phrase matching.
-    Handles punctuation, spacing and common obfuscation.
-    """
-
+def _base_normalize(text):
+    """Apply shared lowercasing, leetspeak, punctuation, and whitespace cleanup."""
     text = str(text).lower()
 
     # Remove URLs
@@ -91,9 +167,9 @@ def normalize_text(text):
         text
     )
 
-    # Remove @mentions
+    # Remove standalone @mentions while keeping @ss / @sshole leetspeak intact
     text = re.sub(
-        r"@\w+",
+        r"(?<!\w)@(?!ss(?:holes?)?\b)\w+",
         " ",
         text
     )
@@ -106,6 +182,9 @@ def normalize_text(text):
     text = text.replace("1", "i")
     text = text.replace("3", "e")
     text = text.replace("0", "o")
+    text = re.sub(r"(?<=[a-z])4|4(?=[a-z])", "a", text)
+    text = re.sub(r"(?<=[a-z])5|5(?=[a-z])", "s", text)
+    text = re.sub(r"(?<=[a-z])7|7(?=[a-z])", "t", text)
 
     # Remove punctuation.
     # This turns:
@@ -114,6 +193,12 @@ def normalize_text(text):
     text = re.sub(
         r"[^a-z0-9\s]",
         "",
+        text
+    )
+
+    # Collapse space-separated obfuscation runs of 3+ single letters (e.g. "i d i o t" -> "idiot")
+    text = _SPACED_LETTERS_PATTERN.sub(
+        lambda m: m.group(1).replace(" ", ""),
         text
     )
 
@@ -137,15 +222,6 @@ def normalize_text(text):
         text
     )
 
-    # Normalize repeated letters:
-    # stuuupid -> stupid
-    # shuuut -> shut
-    text = re.sub(
-        r"(.)\1{2,}",
-        r"\1",
-        text
-    )
-
     # Normalize whitespace
     text = re.sub(
         r"\s+",
@@ -156,46 +232,101 @@ def normalize_text(text):
     return text
 
 
+def _apply_variant_map(text):
+    """Map whole-word obfuscated variants/typos to canonical abusive words."""
+    return _VARIANT_PATTERN.sub(
+        lambda m: OBFUSCATED_WORD_VARIANTS[m.group(1)],
+        text
+    )
+
+
+def normalize_text(text):
+    """
+    Normalize text before explicit phrase matching.
+    Handles punctuation, spacing, leetspeak, repeated letters, and common typos.
+    """
+    text = _base_normalize(text)
+
+    # Collapse repeated consecutive letters down to 1 character:
+    # dummmmb -> dumb, stuuupid -> stupid, shuuut -> shut
+    text = re.sub(
+        r"([a-z])\1+",
+        r"\1",
+        text
+    )
+
+    return _apply_variant_map(text)
+
+
+def _normalize_text_double(text):
+    """
+    Normalize text preserving up to 2 consecutive repeated letters
+    so words like 'ass', 'asshole', and 'pussy' retain double-s spelling
+    without matching normal words like 'as'.
+    """
+    text = _base_normalize(text)
+    text = re.sub(
+        r"([a-z])\1{2,}",
+        r"\1\1",
+        text
+    )
+    return _apply_variant_map(text)
+
+
 # =========================================================
 # EXPLICIT PHRASE DETECTION
 # =========================================================
 def check_aggressive_phrase(text):
 
-    normalized = normalize_text(text)
+    normalized_single = normalize_text(text)
+    normalized_double = _normalize_text_double(text)
 
     # -----------------------------------------------------
-    # Exact standalone abusive words
+    # Exact standalone abusive words (including context-sensitive 'die')
     # -----------------------------------------------------
+    standalone_only_words = {"die"}
+    if (
+        normalized_single in standalone_only_words
+        or normalized_double in standalone_only_words
+    ):
+        return True, normalized_single
 
-    standalone_abusive_words = {
+    # -----------------------------------------------------
+    # Core abusive words matched on whole-word boundaries
+    # -----------------------------------------------------
+    core_abusive_words = (
         "stupid",
         "idiot",
         "loser",
+        "dumb",
+        "moron",
         "bitch",
         "asshole",
         "fucker",
         "motherfucker",
         "fuck",
-        "ass",
         "dick",
         "pussy",
         "cunt",
         "milf",
-        "die",
-    }
+    )
 
-    if normalized in standalone_abusive_words:
-        return True, normalized
+    for word in core_abusive_words:
+        pattern = r"\b" + re.escape(word) + r"\b"
+        if re.search(pattern, normalized_single) or re.search(pattern, normalized_double):
+            return True, word
+
+    # Check 'ass' only on the 2-letter-collapsed form so 'as' is never flagged
+    # and word boundaries prevent matching 'assignment' or 'class'.
+    if re.search(r"\bass\b", normalized_double):
+        return True, "ass"
 
     # -----------------------------------------------------
     # Explicit phrases
     # -----------------------------------------------------
-
     for phrase in AGGRESSIVE_PHRASES:
-
         pattern = r"\b" + re.escape(phrase) + r"\b"
-
-        if re.search(pattern, normalized):
+        if re.search(pattern, normalized_single) or re.search(pattern, normalized_double):
             return True, phrase
 
     return False, None
@@ -205,7 +336,10 @@ def check_aggressive_phrase(text):
 # MAIN AGGRESSION DETECTOR
 # =========================================================
 
-def predict_aggression(text, threshold=ML_THRESHOLD):
+def predict_aggression(text, threshold=None):
+
+    if threshold is None:
+        threshold = get_default_threshold()
 
     # -----------------------------------------------------
     # Empty message

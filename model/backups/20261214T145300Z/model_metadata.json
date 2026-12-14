@@ -1,0 +1,76 @@
+{
+  "model_name": "LogisticRegression(word+char TF-IDF, class_weight=balanced)",
+  "dataset": "datasets\\cleaned_dataset.csv",
+  "dataset_size": 59434,
+  "class_counts": {
+    "0": 6139,
+    "1": 53295
+  },
+  "train_size": 47547,
+  "validation_size": 9510,
+  "test_size": 11887,
+  "random_state": 42,
+  "training_date": "2026-09-27 10:04:30 UTC",
+  "threshold": 0.915,
+  "threshold_selection": "maximum validation recall with safe-message false-positive rate <= 0.05",
+  "validation_metrics": {
+    "threshold": 0.915,
+    "accuracy": 0.6114,
+    "precision": 0.9913,
+    "recall": 0.5716,
+    "f1": 0.7251,
+    "false_positive_rate": 0.0438,
+    "confusion_matrix": [
+      [
+        939,
+        43
+      ],
+      [
+        3653,
+        4875
+      ]
+    ]
+  },
+  "test_metrics": {
+    "threshold": 0.915,
+    "accuracy": 0.6299,
+    "precision": 0.9917,
+    "recall": 0.5923,
+    "f1": 0.7416,
+    "false_positive_rate": 0.0432,
+    "confusion_matrix": [
+      [
+        1175,
+        53
+      ],
+      [
+        4346,
+        6313
+      ]
+    ]
+  },
+  "baseline_test_metrics": {
+    "threshold": 0.65,
+    "accuracy": 0.5602,
+    "precision": 0.9906,
+    "recall": 0.5144,
+    "f1": 0.6772,
+    "false_positive_rate": 0.0423,
+    "confusion_matrix": [
+      [
+        1176,
+        52
+      ],
+      [
+        5176,
+        5483
+      ]
+    ]
+  },
+  "maximum_test_false_positive_rate_for_promotion": 0.0523,
+  "feature_count": 155256,
+  "labels": {
+    "0": "SAFE",
+    "1": "AGGRESSIVE"
+  }
+}
