@@ -83,6 +83,9 @@ AGGRESSIVE_PHRASES = [
     "die yourself",
     "go die",
     "just die",
+    "kys",
+    "worthless",
+    "pathetic loser",
     "nobody wants you here",
     "waste of oxygen",
     "wasting everyones oxygen",
@@ -157,7 +160,7 @@ _SPACED_LETTERS_PATTERN = re.compile(r"\b([a-z](?:\s+[a-z]){2,})\b")
 # TEXT NORMALIZATION
 # =========================================================
 def _base_normalize(text):
-    """Apply shared lowercasing, leetspeak, punctuation, and whitespace cleanup."""
+    """Apply shared lowercasing, leetspeak, word-boundary-safe punctuation cleanup, and spacing."""
     text = str(text).lower()
 
     # Remove URLs
@@ -174,8 +177,7 @@ def _base_normalize(text):
         text
     )
 
-    # Common character substitutions
-    # Used only for explicit phrase matching.
+    # Common character substitutions (leetspeak)
     text = text.replace("@", "a")
     text = text.replace("$", "s")
     text = text.replace("!", "i")
@@ -186,23 +188,30 @@ def _base_normalize(text):
     text = re.sub(r"(?<=[a-z])5|5(?=[a-z])", "s", text)
     text = re.sub(r"(?<=[a-z])7|7(?=[a-z])", "t", text)
 
-    # Remove punctuation.
-    # This turns:
-    # f*uck -> fuck
-    # f.u.c.k -> fuck
-    text = re.sub(
-        r"[^a-z0-9\s]",
-        "",
-        text
-    )
+    # Preserve intentional double+ spaces as word separators (e.g., "y o u   i d i o t")
+    text = re.sub(r"\s{2,}", " | ", text)
 
-    # Collapse space-separated obfuscation runs of 3+ single letters (e.g. "i d i o t" -> "idiot")
+    # Split by whitespace FIRST so "s.t.u.p.i.d" and "i*d*i*o*t" stay separate words
+    cleaned_words = []
+    for word in text.split():
+        if word == "|":
+            cleaned_words.append("|")
+            continue
+        clean_w = re.sub(r"[^a-z0-9]", "", word)
+        if clean_w:
+            cleaned_words.append(clean_w)
+    text = " ".join(cleaned_words)
+
+    # Collapse space-separated obfuscation runs of 3+ single letters (e.g., "i d i o t" -> "idiot")
     text = _SPACED_LETTERS_PATTERN.sub(
         lambda m: m.group(1).replace(" ", ""),
         text
     )
 
-    # Normalize common intentional word joining.
+    # Restore word separators
+    text = text.replace("|", " ")
+
+    # Normalize common intentional word joining
     text = re.sub(
         r"\bshut+up\b",
         "shut up",
@@ -242,7 +251,7 @@ def _apply_variant_map(text):
 
 def normalize_text(text):
     """
-    Normalize text before explicit phrase matching.
+    Normalize text before explicit phrase matching and ML inference.
     Handles punctuation, spacing, leetspeak, repeated letters, and common typos.
     """
     text = _base_normalize(text)
@@ -375,11 +384,13 @@ def predict_aggression(text, threshold=None):
 
     # -----------------------------------------------------
     # STEP 2
-    # ML prediction
+    # ML prediction (using normalized text for obfuscation robustness)
     # -----------------------------------------------------
 
+    cleaned_for_ml = normalize_text(text)
+
     text_vector = vectorizer.transform([
-        str(text)
+        cleaned_for_ml if cleaned_for_ml else str(text)
     ])
 
     probabilities = model.predict_proba(
