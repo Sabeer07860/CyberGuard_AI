@@ -3,6 +3,12 @@ import os
 import re
 import joblib
 
+from text_preprocessing import (
+    normalize_for_keywords_double,
+    normalize_for_keywords_single,
+    preprocess_for_ml,
+)
+
 try:
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover - optional fallback if dotenv missing
@@ -50,60 +56,123 @@ ML_THRESHOLD = get_default_threshold()
 
 
 # =========================================================
-# EXPLICIT AGGRESSIVE PHRASES
+# STAGE 1: SEVERE THREATS & SELF-HARM ONLY
+#
+# Mild insults, profanity, reported speech, and positive slang
+# are intentionally NOT hard-blocked here so the cleaned Stage 2
+# ML model can evaluate them in context.
 # =========================================================
 
-AGGRESSIVE_PHRASES = [
-
-    # Direct personal insults
-    "you are an idiot",
-    "you're an idiot",
-
-    "you are stupid",
-    "you're stupid",
-
-    "you are a loser",
-    "you're a loser",
-
-    "you are a bitch",
-    "you're a bitch",
-
-    "you are an asshole",
-    "you're an asshole",
-
-    # Direct abusive phrases
-    "fuck you",
-    "fuck off",
-    "shut up",
-    "hate you",
-    "go away",
-
-    # Threatening / self-harm directed abuse
+SEVERE_THREAT_PHRASES = [
+    # Self-harm / suicide encouragement
     "kill yourself",
+    "kill urself",
+    "go kill yourself",
     "die yourself",
     "go die",
     "just die",
     "kys",
-    "worthless",
-    "pathetic loser",
-    "nobody wants you here",
-    "waste of oxygen",
-    "wasting everyones oxygen",
+    "end your life",
+    "commit suicide",
+    "hang yourself",
+
+    # Direct physical violence / murder threats
+    "i will kill you",
+    "i am going to kill you",
+    "im going to kill you",
+    "ill kill you",
+    "going to kill you",
+    "gonna kill you",
+    "want to kill you",
+    "find you and kill you",
     "find you and hurt you",
+    "i will hurt you",
+    "i am going to hurt you",
+    "im going to hurt you",
+    "ill hurt you",
     "will hurt you",
     "going to hurt you",
-    "i will kill you",
-    "going to kill you",
-
-    # Joined forms
-    "fuckoff",
-    "shutup",
-
-    # Direct abusive words
-    "fucker",
-    "motherfucker",
-    "asshole",
+    "gonna hurt you",
+    "shoot you dead",
+    "stab you",
+    "break your face",
+    "break your bones",
 ]
+
+# Backwards-compatible alias
+AGGRESSIVE_PHRASES = SEVERE_THREAT_PHRASES
+
+
+# =========================================================
+# STAGE 1.5: TARGETED DIRECT ABUSE (WITH CONTEXT GUARD)
+#
+# Blocks unambiguous directed insults (including obfuscated
+# forms normalized by text_preprocessing) with category
+# "DIRECT_ABUSE". Obvious reported speech ("he told me",
+# "she said", "someone called me", "the word") immediately
+# preceding a match bypasses Stage 1.5 and goes to Stage 2 ML.
+# Standalone profanity ("fucking incredible", "fucking awesome")
+# is intentionally excluded.
+# =========================================================
+
+DIRECT_ABUSE_PHRASES = [
+    "fuck you",
+    "fuck u",
+    "fuck off",
+    "fuckoff",
+    "go fuck yourself",
+    "fuck yourself",
+    "shut up you",
+    "shutup you",
+    "motherfucker",
+    "piece of shit",
+]
+
+DIRECT_ABUSE_PATTERNS = [
+    # Direct "you are / you're / ur ... <insult>"
+    re.compile(
+        r"\b(?:you\s+are|youre|ur)\s+"
+        r"(?:(?:so|such|a|an|just|really|being|completely|totally|very)\s+){0,3}"
+        r"(?:stupid|idiot|moron|loser|dumb|bitch|asshole|worthless|pathetic|useless|fucker|motherfucker)\b"
+    ),
+    # Direct "shut up you / shut up <insult>"
+    re.compile(
+        r"\bshut\s*up\s+(?:you\b|ya\b|your\b|idiot\b|moron\b|loser\b|stupid\b|bitch\b|asshole\b)"
+    ),
+    # Direct "acting like (a/an) <insult>" / "being (a/an) <insult>"
+    re.compile(
+        r"\b(?:acting\s+like|stop\s+being)\s+"
+        r"(?:(?:a|an|such\s+a|such\s+an)\s+)?"
+        r"(?:asshole|bitch|idiot|moron|loser|dick|dumbass|jerk|fucker)\b"
+    ),
+    # Direct "you <modifier> <insult>"
+    re.compile(
+        r"\byou\s+(?:pathetic|useless|stupid|dumb|worthless)\s+"
+        r"(?:idiot|moron|loser|bitch|asshole|fucker|piece\s+of\s+shit)\b"
+    ),
+]
+
+# Immediate reported-speech / meta-reference lead-in before a Stage 1.5 match.
+_REPORTING_PREFIX_RE = re.compile(
+    r"(?:^|\b)(?:"
+    r"(?:he|she|they|someone|somebody|a\s+guy|a\s+girl|the\s+guy|the\s+girl|my\s+\w+|this\s+guy|that\s+guy)\s+"
+    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)"
+    r"(?:\s+(?:me|us|him|her|them))?(?:\s+(?:a|an|that|im|i\s+am))?"
+    r"|the\s+word"
+    r"|the\s+phrase"
+    r")\s*$"
+)
+
+# Message-level lead-in check for the conservative Stage 2 reported-speech margin.
+_REPORTED_SPEECH_LEAD_RE = re.compile(
+    r"^(?:"
+    r"(?:he|she|they|someone|somebody|a\s+guy|a\s+girl|the\s+guy|the\s+girl|my\s+\w+|this\s+guy|that\s+guy)\s+"
+    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)\s+(?:me|us)"
+    r"|the\s+word\b"
+    r"|the\s+phrase\b"
+    r")"
+)
+REPORTED_SPEECH_THRESHOLD_MARGIN = 0.05
 
 
 # =========================================================
@@ -118,153 +187,15 @@ vectorizer = joblib.load(VECTORIZER_FILE)
 print("CyberGuard ML model loaded successfully.")
 
 
-# Common obfuscated variants / typos mapped on whole-word boundaries
-OBFUSCATED_WORD_VARIANTS = {
-    "stopid": "stupid",
-    "stuped": "stupid",
-    "stpid": "stupid",
-    "stupd": "stupid",
-    "idiet": "idiot",
-    "ideot": "idiot",
-    "idot": "idiot",
-    "dummb": "dumb",
-    "losr": "loser",
-    "btch": "bitch",
-    "biatch": "bitch",
-    "bich": "bitch",
-    "ashole": "asshole",
-    "asshol": "asshole",
-    "fuk": "fuck",
-    "fck": "fuck",
-    "fvck": "fuck",
-    "phuck": "fuck",
-    "fcuk": "fuck",
-    "fuker": "fucker",
-    "fcker": "fucker",
-    "mothafucka": "motherfucker",
-    "motherfuker": "motherfucker",
-    "fuckyou": "fuck you",
-    "pusy": "pussy",
-    "cnt": "cunt",
-    "dik": "dick",
-    "dck": "dick",
-}
-
-_VARIANT_PATTERN = re.compile(
-    r"\b(" + "|".join(re.escape(k) for k in OBFUSCATED_WORD_VARIANTS) + r")\b"
-)
-_SPACED_LETTERS_PATTERN = re.compile(r"\b([a-z](?:\s+[a-z]){2,})\b")
-
-
 # =========================================================
-# TEXT NORMALIZATION
+# TEXT NORMALIZATION (delegated to shared text_preprocessing)
 # =========================================================
-def _base_normalize(text):
-    """Apply shared lowercasing, leetspeak, word-boundary-safe punctuation cleanup, and spacing."""
-    text = str(text).lower()
-
-    # Remove URLs
-    text = re.sub(
-        r"https?://\S+|www\.\S+",
-        " ",
-        text
-    )
-
-    # Remove standalone @mentions while keeping @ss / @sshole leetspeak intact
-    text = re.sub(
-        r"(?<!\w)@(?!ss(?:holes?)?\b)\w+",
-        " ",
-        text
-    )
-
-    # Common character substitutions (leetspeak)
-    text = text.replace("@", "a")
-    text = text.replace("$", "s")
-    text = text.replace("!", "i")
-    text = text.replace("1", "i")
-    text = text.replace("3", "e")
-    text = text.replace("0", "o")
-    text = re.sub(r"(?<=[a-z])4|4(?=[a-z])", "a", text)
-    text = re.sub(r"(?<=[a-z])5|5(?=[a-z])", "s", text)
-    text = re.sub(r"(?<=[a-z])7|7(?=[a-z])", "t", text)
-
-    # Preserve intentional double+ spaces as word separators (e.g., "y o u   i d i o t")
-    text = re.sub(r"\s{2,}", " | ", text)
-
-    # Split by whitespace FIRST so "s.t.u.p.i.d" and "i*d*i*o*t" stay separate words
-    cleaned_words = []
-    for word in text.split():
-        if word == "|":
-            cleaned_words.append("|")
-            continue
-        clean_w = re.sub(r"[^a-z0-9]", "", word)
-        if clean_w:
-            cleaned_words.append(clean_w)
-    text = " ".join(cleaned_words)
-
-    # Collapse space-separated obfuscation runs of 3+ single letters (e.g., "i d i o t" -> "idiot")
-    text = _SPACED_LETTERS_PATTERN.sub(
-        lambda m: m.group(1).replace(" ", ""),
-        text
-    )
-
-    # Restore word separators
-    text = text.replace("|", " ")
-
-    # Normalize common intentional word joining
-    text = re.sub(
-        r"\bshut+up\b",
-        "shut up",
-        text
-    )
-
-    text = re.sub(
-        r"\bfuck+off\b",
-        "fuck off",
-        text
-    )
-
-    # Handle common spelling variation
-    text = re.sub(
-        r"\bfc+uk\b",
-        "fuck",
-        text
-    )
-
-    # Normalize whitespace
-    text = re.sub(
-        r"\s+",
-        " ",
-        text
-    ).strip()
-
-    return text
-
-
-def _apply_variant_map(text):
-    """Map whole-word obfuscated variants/typos to canonical abusive words."""
-    return _VARIANT_PATTERN.sub(
-        lambda m: OBFUSCATED_WORD_VARIANTS[m.group(1)],
-        text
-    )
-
-
 def normalize_text(text):
     """
-    Normalize text before explicit phrase matching and ML inference.
-    Handles punctuation, spacing, leetspeak, repeated letters, and common typos.
+    Normalize text for explicit keyword matching (1-letter repeat collapse).
+    Handles HTML entities, homoglyphs, punctuation, spacing, leetspeak, and typos.
     """
-    text = _base_normalize(text)
-
-    # Collapse repeated consecutive letters down to 1 character:
-    # dummmmb -> dumb, stuuupid -> stupid, shuuut -> shut
-    text = re.sub(
-        r"([a-z])\1+",
-        r"\1",
-        text
-    )
-
-    return _apply_variant_map(text)
+    return normalize_for_keywords_single(text)
 
 
 def _normalize_text_double(text):
@@ -273,70 +204,55 @@ def _normalize_text_double(text):
     so words like 'ass', 'asshole', and 'pussy' retain double-s spelling
     without matching normal words like 'as'.
     """
-    text = _base_normalize(text)
-    text = re.sub(
-        r"([a-z])\1{2,}",
-        r"\1\1",
-        text
-    )
-    return _apply_variant_map(text)
+    return normalize_for_keywords_double(text)
+
+
+def _is_preceded_by_reporting_frame(normalized_text, match_start):
+    """Return True if a match is immediately introduced by reported speech or meta-reference."""
+    prefix = normalized_text[:match_start]
+    return bool(_REPORTING_PREFIX_RE.search(prefix))
 
 
 # =========================================================
-# EXPLICIT PHRASE DETECTION
+# STAGE 1: SEVERE THREAT & SELF-HARM CHECK
 # =========================================================
 def check_aggressive_phrase(text):
-
+    """Match unambiguous severe threats and self-harm encouragement only."""
     normalized_single = normalize_text(text)
     normalized_double = _normalize_text_double(text)
 
-    # -----------------------------------------------------
-    # Exact standalone abusive words (including context-sensitive 'die')
-    # -----------------------------------------------------
-    standalone_only_words = {"die"}
-    if (
-        normalized_single in standalone_only_words
-        or normalized_double in standalone_only_words
-    ):
-        return True, normalized_single
-
-    # -----------------------------------------------------
-    # Core abusive words matched on whole-word boundaries
-    # -----------------------------------------------------
-    core_abusive_words = (
-        "stupid",
-        "idiot",
-        "loser",
-        "dumb",
-        "moron",
-        "bitch",
-        "asshole",
-        "fucker",
-        "motherfucker",
-        "fuck",
-        "dick",
-        "pussy",
-        "cunt",
-        "milf",
-    )
-
-    for word in core_abusive_words:
-        pattern = r"\b" + re.escape(word) + r"\b"
-        if re.search(pattern, normalized_single) or re.search(pattern, normalized_double):
-            return True, word
-
-    # Check 'ass' only on the 2-letter-collapsed form so 'as' is never flagged
-    # and word boundaries prevent matching 'assignment' or 'class'.
-    if re.search(r"\bass\b", normalized_double):
-        return True, "ass"
-
-    # -----------------------------------------------------
-    # Explicit phrases
-    # -----------------------------------------------------
-    for phrase in AGGRESSIVE_PHRASES:
+    for phrase in SEVERE_THREAT_PHRASES:
         pattern = r"\b" + re.escape(phrase) + r"\b"
         if re.search(pattern, normalized_single) or re.search(pattern, normalized_double):
             return True, phrase
+
+    return False, None
+
+
+# =========================================================
+# STAGE 1.5: TARGETED DIRECT ABUSE CHECK (WITH CONTEXT GUARD)
+# =========================================================
+def check_direct_abuse(text):
+    """Match unambiguous directed insults unless immediately framed as reported speech."""
+    candidates = [preprocess_for_ml(text), normalize_text(text)]
+    seen = set()
+    unique_candidates = []
+    for cand in candidates:
+        if cand and cand not in seen:
+            seen.add(cand)
+            unique_candidates.append(cand)
+
+    for normalized in unique_candidates:
+        for phrase in DIRECT_ABUSE_PHRASES:
+            pattern = re.compile(r"\b" + re.escape(phrase) + r"\b")
+            for match in pattern.finditer(normalized):
+                if not _is_preceded_by_reporting_frame(normalized, match.start()):
+                    return True, phrase
+
+        for pattern in DIRECT_ABUSE_PATTERNS:
+            for match in pattern.finditer(normalized):
+                if not _is_preceded_by_reporting_frame(normalized, match.start()):
+                    return True, match.group(0)
 
     return False, None
 
@@ -360,13 +276,15 @@ def predict_aggression(text, threshold=None):
             "label": "SAFE",
             "blocked": False,
             "confidence": 1.0,
-            "method": "empty"
+            "method": "empty",
+            "category": "SAFE",
+            "reason": "empty_message",
         }
 
 
     # -----------------------------------------------------
     # STEP 1
-    # Explicit phrase detection
+    # Unambiguous severe threats & self-harm only (no bypass)
     # -----------------------------------------------------
 
     found, phrase = check_aggressive_phrase(text)
@@ -378,19 +296,41 @@ def predict_aggression(text, threshold=None):
             "blocked": True,
             "confidence": 1.0,
             "method": "keyword",
+            "category": "SEVERE_THREAT",
+            "reason": f"severe_threat:{phrase}",
             "matched_phrase": phrase
         }
 
 
     # -----------------------------------------------------
-    # STEP 2
-    # ML prediction (using normalized text for obfuscation robustness)
+    # STEP 1.5
+    # Targeted direct abuse (with reported-speech context guard)
     # -----------------------------------------------------
 
-    cleaned_for_ml = normalize_text(text)
+    direct_found, direct_match = check_direct_abuse(text)
+
+    if direct_found:
+
+        return {
+            "label": "AGGRESSIVE",
+            "blocked": True,
+            "confidence": 0.95,
+            "method": "direct_abuse",
+            "category": "DIRECT_ABUSE",
+            "reason": f"direct_abuse:{direct_match}",
+            "matched_phrase": direct_match
+        }
+
+
+    # -----------------------------------------------------
+    # STEP 2
+    # ML prediction (exact same preprocess_for_ml used during training)
+    # -----------------------------------------------------
+
+    cleaned_for_ml = preprocess_for_ml(text)
 
     text_vector = vectorizer.transform([
-        cleaned_for_ml if cleaned_for_ml else str(text)
+        cleaned_for_ml if cleaned_for_ml else str(text).lower()
     ])
 
     probabilities = model.predict_proba(
@@ -413,16 +353,22 @@ def predict_aggression(text, threshold=None):
 
     # -----------------------------------------------------
     # STEP 3
-    # ML threshold
+    # ML threshold (with conservative margin for framed reported speech)
     # -----------------------------------------------------
 
-    if aggressive_probability >= float(threshold):
+    effective_threshold = float(threshold)
+    if _REPORTED_SPEECH_LEAD_RE.search(cleaned_for_ml):
+        effective_threshold = min(0.98, effective_threshold + REPORTED_SPEECH_THRESHOLD_MARGIN)
+
+    if aggressive_probability >= effective_threshold:
 
         return {
             "label": "AGGRESSIVE",
             "blocked": True,
             "confidence": aggressive_probability,
-            "method": "ml"
+            "method": "ml",
+            "category": "AGGRESSIVE",
+            "reason": "ml_threshold_exceeded"
         }
 
 
@@ -434,5 +380,7 @@ def predict_aggression(text, threshold=None):
         "label": "SAFE",
         "blocked": False,
         "confidence": safe_probability,
-        "method": "ml"
+        "method": "ml",
+        "category": "SAFE",
+        "reason": "ml_model"
     }

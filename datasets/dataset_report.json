@@ -1,0 +1,86 @@
+{
+  "generated_at": "2026-12-26 17:35:56 UTC",
+  "options": {
+    "include_dataset2_other": false,
+    "include_dataset3": false,
+    "drop_dataset4_offensive": false,
+    "min_d4_agreement": 0.66,
+    "min_key_len": 2
+  },
+  "source_stats": {
+    "dataset1": {
+      "counts": {
+        "raw": 8452,
+        "label_0": 3616,
+        "label_1": 4834
+      },
+      "dropped": {
+        "empty_label": 2
+      }
+    },
+    "dataset2": {
+      "counts": {
+        "raw": 47692,
+        "label_0": 7930,
+        "label_1": 31917
+      },
+      "dropped": {
+        "empty_text": 22,
+        "other_cyberbullying_excluded": 7823
+      }
+    },
+    "dataset4": {
+      "counts": {
+        "raw": 24783,
+        "label_0": 4144,
+        "label_1": 20568
+      },
+      "dropped": {
+        "low_annotator_agreement": 71
+      }
+    }
+  },
+  "total_input_records": 73009,
+  "dropped_too_short": 102,
+  "dropped_conflicting_rows": 517,
+  "dropped_conflicting_unique_keys": 186,
+  "dropped_duplicate_rows": 3852,
+  "final_rows": 68538,
+  "class_counts": {
+    "0": 14243,
+    "1": 54295
+  },
+  "imbalance_ratio_1_to_0": 3.812,
+  "source_counts": {
+    "dataset1": 5733,
+    "dataset2": 38887,
+    "dataset4": 23918
+  },
+  "source_class_counts": {
+    "dataset1:0": 2597,
+    "dataset1:1": 3136,
+    "dataset2:0": 7601,
+    "dataset2:1": 31286,
+    "dataset4:0": 4045,
+    "dataset4:1": 19873
+  },
+  "subtype_counts": {
+    "offensive_language": 18507,
+    "safe": 14243,
+    "religion": 8350,
+    "ethnicity": 7946,
+    "age": 7928,
+    "gender": 7590,
+    "hate_speech": 1366,
+    "troll": 805,
+    "sexual": 657,
+    "vocational": 463,
+    "political": 463,
+    "threat": 195,
+    "cyberbullying": 25
+  },
+  "avg_text_length_chars": {
+    "0": 75.7,
+    "1": 121.8
+  }
+}

@@ -1,93 +1,24 @@
 {
-  "generated_at": "2026-12-14 14:53:02 UTC",
-  "sklearn_version": "1.10.0",
-  "dataset": "datasets\\cleaned_dataset.csv",
-  "test_size": 11887,
+  "generated_at": "2026-12-26 18:12:39 UTC",
+  "sklearn_version": "1.5.1",
+  "preprocessing": "text_preprocessing.preprocess_for_ml",
+  "dataset": "datasets/cleaned_dataset.csv",
+  "domain_sample_weights": {
+    "dataset1": 2.0,
+    "dataset2": 1.0,
+    "dataset4": 1.0,
+    "hard_negative": 1.0
+  },
+  "test_size": 13708,
   "max_validation_fpr": 0.04,
-  "selected_model_key": "logistic_regression",
-  "selected_model_name": "LogisticRegression(C=1.0)",
-  "logistic_c_tuning": [
-    {
-      "C": 0.5,
-      "threshold": 0.815,
-      "accuracy": 0.6098,
-      "precision": 0.992,
-      "recall": 0.5694,
-      "f1": 0.7235,
-      "roc_auc": 0.8965,
-      "false_positive_rate": 0.0397,
-      "confusion_matrix": [
-        [
-          943,
-          39
-        ],
-        [
-          3672,
-          4856
-        ]
-      ]
-    },
-    {
-      "C": 1.0,
-      "threshold": 0.87,
-      "accuracy": 0.6105,
-      "precision": 0.9926,
-      "recall": 0.5699,
-      "f1": 0.7241,
-      "roc_auc": 0.8952,
-      "false_positive_rate": 0.0367,
-      "confusion_matrix": [
-        [
-          946,
-          36
-        ],
-        [
-          3668,
-          4860
-        ]
-      ]
-    },
-    {
-      "C": 2.0,
-      "threshold": 0.925,
-      "accuracy": 0.5898,
-      "precision": 0.9923,
-      "recall": 0.5468,
-      "f1": 0.7051,
-      "roc_auc": 0.892,
-      "false_positive_rate": 0.0367,
-      "confusion_matrix": [
-        [
-          946,
-          36
-        ],
-        [
-          3865,
-          4663
-        ]
-      ]
-    },
-    {
-      "C": 5.0,
-      "threshold": 0.97,
-      "accuracy": 0.5624,
-      "precision": 0.9917,
-      "recall": 0.5163,
-      "f1": 0.6791,
-      "roc_auc": 0.8861,
-      "false_positive_rate": 0.0377,
-      "confusion_matrix": [
-        [
-          945,
-          37
-        ],
-        [
-          4125,
-          4403
-        ]
-      ]
-    }
-  ],
+  "selected_model_key": "logistic_regression_bal",
+  "selected_model_name": "LogisticRegression(C=2.0,bal)",
+  "selected_hyperparameters": {
+    "lr_unbalanced_c": 2.0,
+    "lr_balanced_c": 2.0,
+    "calibrated_svc_c": 0.5,
+    "sgd_alpha": 1e-05
+  },
   "models": [
     {
       "model_key": "complement_nb",
@@ -95,171 +26,402 @@
       "threshold": 0.99,
       "validation_metrics": {
         "threshold": 0.99,
-        "accuracy": 0.8603,
-        "precision": 0.9424,
-        "recall": 0.8992,
-        "f1": 0.9203,
-        "roc_auc": 0.8505,
-        "false_positive_rate": 0.4776,
+        "accuracy": 0.888,
+        "precision": 0.9439,
+        "recall": 0.9129,
+        "f1": 0.9281,
+        "roc_auc": 0.9399,
+        "pr_auc": 0.9834,
+        "brier_score": 0.118,
+        "false_positive_rate": 0.2067,
         "confusion_matrix": [
           [
-            513,
-            469
+            1808,
+            471
           ],
           [
-            860,
-            7668
+            757,
+            7930
           ]
         ]
       },
-      "accuracy": 0.8666,
-      "precision": 0.9397,
-      "recall": 0.9096,
-      "f1": 0.9244,
-      "roc_auc": 0.8488,
-      "false_positive_rate": 0.5065,
+      "accuracy": 0.8899,
+      "precision": 0.9515,
+      "recall": 0.9073,
+      "f1": 0.9289,
+      "roc_auc": 0.9472,
+      "pr_auc": 0.9852,
+      "brier_score": 0.1077,
+      "false_positive_rate": 0.1762,
       "confusion_matrix": [
         [
-          606,
-          622
+          2347,
+          502
         ],
         [
-          964,
-          9695
+          1007,
+          9852
         ]
       ],
-      "avg_inference_latency_ms": 2.7152,
-      "train_time_seconds": 1.25,
+      "avg_inference_latency_ms": 5.0857,
+      "train_time_seconds": 0.23,
       "is_selected": false
     },
     {
-      "model_key": "logistic_regression",
-      "model_name": "LogisticRegression(C=1.0)",
-      "threshold": 0.87,
+      "model_key": "logistic_regression_unbal",
+      "model_name": "LogisticRegression(C=2.0,unbal)",
+      "threshold": 0.88,
       "validation_metrics": {
-        "threshold": 0.87,
-        "accuracy": 0.6105,
-        "precision": 0.9926,
-        "recall": 0.5699,
-        "f1": 0.7241,
-        "roc_auc": 0.8952,
-        "false_positive_rate": 0.0367,
+        "threshold": 0.88,
+        "accuracy": 0.8772,
+        "precision": 0.9879,
+        "recall": 0.8554,
+        "f1": 0.9169,
+        "roc_auc": 0.9702,
+        "pr_auc": 0.9919,
+        "brier_score": 0.0543,
+        "false_positive_rate": 0.0399,
         "confusion_matrix": [
           [
-            946,
-            36
+            2188,
+            91
           ],
           [
-            3668,
-            4860
+            1256,
+            7431
           ]
         ]
       },
-      "accuracy": 0.6309,
-      "precision": 0.992,
-      "recall": 0.5931,
-      "f1": 0.7424,
-      "roc_auc": 0.8991,
-      "false_positive_rate": 0.0415,
+      "accuracy": 0.8892,
+      "precision": 0.9899,
+      "recall": 0.869,
+      "f1": 0.9255,
+      "roc_auc": 0.9731,
+      "pr_auc": 0.9925,
+      "brier_score": 0.0503,
+      "false_positive_rate": 0.0337,
       "confusion_matrix": [
         [
-          1177,
-          51
+          2753,
+          96
         ],
         [
-          4337,
-          6322
+          1423,
+          9436
         ]
       ],
-      "avg_inference_latency_ms": 1.142,
-      "train_time_seconds": 4.99,
+      "avg_inference_latency_ms": 2.5895,
+      "train_time_seconds": 9.69,
+      "is_selected": false
+    },
+    {
+      "model_key": "logistic_regression_bal",
+      "model_name": "LogisticRegression(C=2.0,bal)",
+      "threshold": 0.76,
+      "validation_metrics": {
+        "threshold": 0.76,
+        "accuracy": 0.8802,
+        "precision": 0.988,
+        "recall": 0.8592,
+        "f1": 0.9191,
+        "roc_auc": 0.9704,
+        "pr_auc": 0.992,
+        "brier_score": 0.0584,
+        "false_positive_rate": 0.0399,
+        "confusion_matrix": [
+          [
+            2188,
+            91
+          ],
+          [
+            1223,
+            7464
+          ]
+        ]
+      },
+      "accuracy": 0.8914,
+      "precision": 0.9898,
+      "recall": 0.8719,
+      "f1": 0.9271,
+      "roc_auc": 0.9733,
+      "pr_auc": 0.9926,
+      "brier_score": 0.0538,
+      "false_positive_rate": 0.0344,
+      "confusion_matrix": [
+        [
+          2751,
+          98
+        ],
+        [
+          1391,
+          9468
+        ]
+      ],
+      "avg_inference_latency_ms": 2.5156,
+      "train_time_seconds": 10.93,
       "is_selected": true
     },
     {
       "model_key": "calibrated_linear_svc",
-      "model_name": "CalibratedLinearSVC",
-      "threshold": 0.97,
+      "model_name": "CalibratedLinearSVC(C=0.5)",
+      "threshold": 0.9,
       "validation_metrics": {
-        "threshold": 0.97,
-        "accuracy": 0.5177,
-        "precision": 0.9925,
-        "recall": 0.4656,
-        "f1": 0.6339,
-        "roc_auc": 0.8818,
-        "false_positive_rate": 0.0305,
+        "threshold": 0.9,
+        "accuracy": 0.877,
+        "precision": 0.9879,
+        "recall": 0.8552,
+        "f1": 0.9168,
+        "roc_auc": 0.9703,
+        "pr_auc": 0.9918,
+        "brier_score": 0.053,
+        "false_positive_rate": 0.0399,
         "confusion_matrix": [
           [
-            952,
-            30
+            2188,
+            91
           ],
           [
-            4557,
-            3971
+            1258,
+            7429
           ]
         ]
       },
-      "accuracy": 0.5313,
-      "precision": 0.993,
-      "recall": 0.4807,
-      "f1": 0.6478,
-      "roc_auc": 0.889,
-      "false_positive_rate": 0.0293,
+      "accuracy": 0.8861,
+      "precision": 0.9904,
+      "recall": 0.8646,
+      "f1": 0.9233,
+      "roc_auc": 0.9731,
+      "pr_auc": 0.9923,
+      "brier_score": 0.0491,
+      "false_positive_rate": 0.0319,
       "confusion_matrix": [
         [
-          1192,
-          36
+          2758,
+          91
         ],
         [
-          5535,
-          5124
+          1470,
+          9389
         ]
       ],
-      "avg_inference_latency_ms": 2.2956,
-      "train_time_seconds": 8.05,
+      "avg_inference_latency_ms": 4.1126,
+      "train_time_seconds": 7.96,
+      "is_selected": false
+    },
+    {
+      "model_key": "sgd_log_loss",
+      "model_name": "SGDLogLoss(a=1e-05)",
+      "threshold": 0.88,
+      "validation_metrics": {
+        "threshold": 0.88,
+        "accuracy": 0.8776,
+        "precision": 0.9879,
+        "recall": 0.856,
+        "f1": 0.9172,
+        "roc_auc": 0.9704,
+        "pr_auc": 0.992,
+        "brier_score": 0.0538,
+        "false_positive_rate": 0.0399,
+        "confusion_matrix": [
+          [
+            2188,
+            91
+          ],
+          [
+            1251,
+            7436
+          ]
+        ]
+      },
+      "accuracy": 0.8885,
+      "precision": 0.99,
+      "recall": 0.8679,
+      "f1": 0.925,
+      "roc_auc": 0.973,
+      "pr_auc": 0.9924,
+      "brier_score": 0.0505,
+      "false_positive_rate": 0.0333,
+      "confusion_matrix": [
+        [
+          2754,
+          95
+        ],
+        [
+          1434,
+          9425
+        ]
+      ],
+      "avg_inference_latency_ms": 2.5311,
+      "train_time_seconds": 3.16,
+      "is_selected": false
+    },
+    {
+      "model_key": "calibrated_ensemble",
+      "model_name": "SoftVote(LRu+LRb+SVC)",
+      "threshold": 0.85,
+      "validation_metrics": {
+        "threshold": 0.85,
+        "accuracy": 0.8772,
+        "precision": 0.988,
+        "recall": 0.8553,
+        "f1": 0.9169,
+        "roc_auc": 0.9707,
+        "pr_auc": 0.9921,
+        "brier_score": 0.0532,
+        "false_positive_rate": 0.0395,
+        "confusion_matrix": [
+          [
+            2189,
+            90
+          ],
+          [
+            1257,
+            7430
+          ]
+        ]
+      },
+      "accuracy": 0.8877,
+      "precision": 0.9903,
+      "recall": 0.8667,
+      "f1": 0.9244,
+      "roc_auc": 0.9735,
+      "pr_auc": 0.9926,
+      "brier_score": 0.0492,
+      "false_positive_rate": 0.0323,
+      "confusion_matrix": [
+        [
+          2757,
+          92
+        ],
+        [
+          1448,
+          9411
+        ]
+      ],
+      "avg_inference_latency_ms": 4.4814,
+      "train_time_seconds": 26.91,
       "is_selected": false
     },
     {
       "model_key": "voting_ensemble",
       "model_name": "VotingClassifier(LR+SVC+NB)",
-      "threshold": 0.945,
+      "threshold": 0.885,
       "validation_metrics": {
-        "threshold": 0.945,
-        "accuracy": 0.5941,
-        "precision": 0.993,
-        "recall": 0.5512,
-        "f1": 0.7089,
-        "roc_auc": 0.8918,
-        "false_positive_rate": 0.0336,
+        "threshold": 0.885,
+        "accuracy": 0.8783,
+        "precision": 0.9882,
+        "recall": 0.8566,
+        "f1": 0.9177,
+        "roc_auc": 0.9694,
+        "pr_auc": 0.9918,
+        "brier_score": 0.0591,
+        "false_positive_rate": 0.0391,
         "confusion_matrix": [
           [
-            949,
-            33
+            2190,
+            89
           ],
           [
-            3827,
-            4701
+            1246,
+            7441
           ]
         ]
       },
-      "accuracy": 0.6133,
-      "precision": 0.9919,
-      "recall": 0.5734,
-      "f1": 0.7267,
-      "roc_auc": 0.8962,
-      "false_positive_rate": 0.0407,
+      "accuracy": 0.8879,
+      "precision": 0.9905,
+      "recall": 0.8667,
+      "f1": 0.9245,
+      "roc_auc": 0.9723,
+      "pr_auc": 0.9924,
+      "brier_score": 0.0545,
+      "false_positive_rate": 0.0316,
       "confusion_matrix": [
         [
-          1178,
-          50
+          2759,
+          90
         ],
         [
-          4547,
-          6112
+          1447,
+          9412
         ]
       ],
-      "avg_inference_latency_ms": 4.1402,
-      "train_time_seconds": 12.03,
+      "avg_inference_latency_ms": 7.2108,
+      "train_time_seconds": 23.21,
       "is_selected": false
     }
-  ]
+  ],
+  "selected_test_metrics_by_source": {
+    "dataset1": {
+      "threshold": 0.76,
+      "accuracy": 0.7311,
+      "precision": 0.9876,
+      "recall": 0.5188,
+      "f1": 0.6802,
+      "roc_auc": 0.9592,
+      "pr_auc": 0.9659,
+      "brier_score": 0.1187,
+      "false_positive_rate": 0.008,
+      "confusion_matrix": [
+        [
+          495,
+          4
+        ],
+        [
+          295,
+          318
+        ]
+      ],
+      "count": 1112,
+      "safe_count": 499,
+      "aggressive_count": 613
+    },
+    "dataset2": {
+      "threshold": 0.76,
+      "accuracy": 0.9027,
+      "precision": 0.9881,
+      "recall": 0.8904,
+      "f1": 0.9367,
+      "roc_auc": 0.9718,
+      "pr_auc": 0.9928,
+      "brier_score": 0.0502,
+      "false_positive_rate": 0.0451,
+      "confusion_matrix": [
+        [
+          1440,
+          68
+        ],
+        [
+          698,
+          5668
+        ]
+      ],
+      "count": 7874,
+      "safe_count": 1508,
+      "aggressive_count": 6366
+    },
+    "dataset4": {
+      "threshold": 0.76,
+      "accuracy": 0.9102,
+      "precision": 0.9926,
+      "recall": 0.8974,
+      "f1": 0.9426,
+      "roc_auc": 0.9793,
+      "pr_auc": 0.9954,
+      "brier_score": 0.0447,
+      "false_positive_rate": 0.0309,
+      "confusion_matrix": [
+        [
+          816,
+          26
+        ],
+        [
+          398,
+          3482
+        ]
+      ],
+      "count": 4722,
+      "safe_count": 842,
+      "aggressive_count": 3880
+    }
+  }
 }
