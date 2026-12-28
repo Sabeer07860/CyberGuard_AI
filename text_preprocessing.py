@@ -69,7 +69,30 @@ _HOMOGLYPH_TRANSLATION = str.maketrans(
     }
 )
 
-_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+# High-signal abusive/threat/sentiment emojis mapped to standalone ASCII tokens
+# so real-time emoji abuse isn't silently dropped during punctuation cleanup.
+_EMOJI_MAP: dict[str, str] = {
+    "\U0001f595": " emomiddlefinger ",  # 🖕
+    "\U0001f52a": " emoknife ",         # 🔪
+    "\U0001f52b": " emogun ",           # 🔫
+    "\U0001f4a3": " emobomb ",          # 💣
+    "\u2620": " emoskullcross ",        # ☠
+    "\U0001f480": " emoskull ",         # 💀
+    "\U0001f921": " emoclown ",         # 🤡
+    "\U0001f92e": " emovomit ",         # 🤮
+    "\U0001f4a9": " emopoop ",          # 💩
+    "\U0001f92c": " emoswearing ",      # 🤬
+    "\U0001f621": " emoenraged ",       # 😡
+    "\U0001f44a": " emofist ",          # 👊
+    "\U0001fa78": " emoblood ",         # 🩸
+    "\U0001f60a": " emosmile ",         # 😊
+    "\u2764": " emoheart ",             # ❤
+    "\U0001f44d": " emothumbsup ",      # 👍
+    "\U0001f64f": " emopray ",          # 🙏
+}
+_EMOJI_TRANSLATION = str.maketrans(_EMOJI_MAP)
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\u2060\ufeff\u00ad\ufe0f]")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+")
 _RETWEET_PREFIX_RE = re.compile(r"(?i)(?:^|\s)rt\s+(?=@)")
 _MENTION_RE = re.compile(r"(?<!\w)@(?!ss(?:holes?)?\b)\w+")
@@ -78,8 +101,25 @@ _NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
 _SPACED_LETTERS_RE = re.compile(r"(?<!\S)([a-z013457@$!](?:\s+[a-z013457@$!]){2,})(?=\s|$)")
 _COLLAPSE_TO_ONE_RE = re.compile(r"([a-z])\1+")
 _COLLAPSE_TO_TWO_RE = re.compile(r"([a-z])\1{2,}")
+_CENSORED_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bf[\*\#\.\-\_]+(?:ck|k)\b"), "fuck"),
+    (re.compile(r"\bk[\*\#\.\-\_]+l{1,2}\b"), "kill"),
+    (re.compile(r"\bb[\*\#\.\-\_]+tch\b"), "bitch"),
+    (re.compile(r"\ba[\*\#\.\-\_]{1,3}hole\b"), "asshole"),
+    (re.compile(r"\bsh[\*\#\.\-\_]+t\b"), "shit"),
+    (re.compile(r"\bc[\*\#\.\-\_]+nt\b"), "cunt"),
+    (re.compile(r"\bp[\*\#\.\-\_]+ssy\b"), "pussy"),
+    (re.compile(r"\bd[\*\#\.\-\_]+ck\b"), "dick"),
+    (re.compile(r"\bm[\*\#\.\-\_]+ron\b"), "moron"),
+)
 _SHUTUP_RE = re.compile(r"\bshut+up\b")
 _FUCKOFF_RE = re.compile(r"\bfuck+off\b")
+_KILLYOURSELF_RE = re.compile(r"\bkill(?:your|ur)self\b")
+_HANGYOURSELF_RE = re.compile(r"\bhang(?:your|ur)self\b")
+_GODIE_RE = re.compile(r"\bgodie\b")
+_URSELF_RE = re.compile(r"\burself\b")
+_STFU_RE = re.compile(r"\bstfu\b")
+_GTFO_RE = re.compile(r"\bgtfo\b")
 _FCUK_RE = re.compile(r"\bfc+uk\b")
 _WHITESPACE_RE = re.compile(r"\s+")
 _VARIANT_RE = re.compile(
@@ -107,13 +147,19 @@ def apply_variant_map(text: str) -> str:
 
 
 def base_normalize(text: str) -> str:
-    """Shared cleanup: HTML unescape, NFKC, homoglyphs, URLs/@mentions, leetspeak, spacing.
+    """Shared cleanup: HTML unescape, NFKC, emojis, homoglyphs, URLs/@mentions, leetspeak, spacing.
 
     Preserves stopwords, negations, and normal double-letter spelling.
     """
     value = html.unescape(str(text))
     value = _ZERO_WIDTH_RE.sub("", value)
+    value = value.translate(_EMOJI_TRANSLATION)
     value = unicodedata.normalize("NFKC", value).lower()
+    # Strip combining diacritics so fück/k̇i̇l̇l normalize cleanly to ASCII.
+    value = "".join(
+        ch for ch in unicodedata.normalize("NFD", value)
+        if unicodedata.category(ch) != "Mn"
+    )
     value = value.translate(_HOMOGLYPH_TRANSLATION)
 
     # Remove Twitter retweet prefixes ("RT @user") and URLs.
@@ -122,6 +168,10 @@ def base_normalize(text: str) -> str:
 
     # Remove standalone @mentions while keeping @ss / @sshole leetspeak intact.
     value = _MENTION_RE.sub(" ", value)
+
+    # Decode asterisk/symbol-censored abusive words BEFORE stripping punctuation.
+    for pattern, replacement in _CENSORED_PATTERNS:
+        value = pattern.sub(replacement, value)
 
     # Preserve intentional double+ spaces as word boundaries ("y o u   i d i o t").
     value = _MULTI_SPACE_RE.sub(" | ", value)
@@ -159,9 +209,15 @@ def base_normalize(text: str) -> str:
     # Restore preserved word separators.
     value = value.replace("|", " ")
 
-    # Normalize common intentional word joining and spelling variations.
+    # Normalize common intentional word joining, abbreviations, and spelling variations.
     value = _SHUTUP_RE.sub("shut up", value)
     value = _FUCKOFF_RE.sub("fuck off", value)
+    value = _KILLYOURSELF_RE.sub("kill yourself", value)
+    value = _HANGYOURSELF_RE.sub("hang yourself", value)
+    value = _GODIE_RE.sub("go die", value)
+    value = _URSELF_RE.sub("yourself", value)
+    value = _STFU_RE.sub("shut the fuck up", value)
+    value = _GTFO_RE.sub("get the fuck out", value)
     value = _FCUK_RE.sub("fuck", value)
 
     return _WHITESPACE_RE.sub(" ", value).strip()

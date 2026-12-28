@@ -255,33 +255,41 @@ In phpMyAdmin, confirm the `cyber_aggression` database exists with these tables:
 
 ---
 
-## ML Model Training
+## ML Model Training & Real-Time Pipeline
 
-The project ships with a pre-trained model in `model/`. The reproducible training script reads `datasets/cleaned_dataset.csv`, which must have `text` and `label` columns (`0` = safe, `1` = aggressive). It removes blank rows, non-binary labels, duplicate texts, and normalized text duplicates with conflicting labels.
+The project ships with pre-trained, CPU-efficient scikit-learn artifacts in `model/` (~6.4 ms/message end-to-end latency on CPU):
 
-Run training and evaluation with the project's virtual environment:
+- **Shared preprocessing (`text_preprocessing.py`):** Used identically across dataset prep, training, evaluation, and inference — preserving stopwords, negations, and valid double letters while handling HTML entities, zero-width characters, combining diacritics (`fück`, `k̇i̇l̇l`), Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`, `urself`), spaced/dotted leetspeak (`s t 0 p 1 d`, `s.t.0.p.1.d`, `@$$hole`), and high-signal emojis (`🖕`, `🔪`, `🤡`, `❤️`, `😊`).
+- **3-stage real-time detection (`detection_engine.py`):**
+  1. **Stage 1 (`SEVERE_THREAT`, `CRITICAL`):** Unconditional hard-block for direct & indirect severe threats, self-harm, and stalking/doxxing (with a narrow safe-idiom guard for `"don't kill yourself working/studying/trying"`).
+  2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, text-speak (`u r a l0s3r`), and severe romanized Hinglish/Tenglish slurs — with a reported-speech context guard (`"he told me"`, `"she said"`, `"someone called me"`) and single-word-only `"the word"` exemption so `"the word fuck you"` stays blocked while `"that concert was fucking incredible"` goes to Stage 2.
+  3. **Stage 2 (Calibrated ML):** Compact `float32` TF-IDF (`word 1–2` + `char_wb 3–5`, `min_df=3`, `135k` features) + `SoftVote(LRu+CalLR+SVC)` returning **3-tier `ALLOW / WARN / BLOCK`** decisions (`warn_threshold=0.705`, `block_threshold=0.860`), plus a secondary 11-class subtype classifier (`model/category_model.pkl`, shared vectorizer, run only on warned/blocked messages).
 
-```bash
-venv/Scripts/python.exe train_model.py
-```
-
-The script trains a class-balanced Logistic Regression classifier on word and character TF-IDF features. It keeps a stratified test set out of fitting and threshold selection, then selects a threshold on a separate validation set to maximize aggressive-message recall while keeping the safe-message false-positive rate at or below 5%.
-
-By default, the trained model is saved under `model/candidate/` and the live model remains unchanged. To promote only if the candidate improves held-out F1 and recall while preserving precision and false-positive limits, run:
+### Rebuild Dataset
 
 ```bash
-venv/Scripts/python.exe train_model.py --promote-if-better
+python prepare_dataset.py
 ```
 
-The model metadata records the split sizes, threshold, confusion matrix, precision, recall, F1, and false-positive rate. Promotion saves the previous live model files in a timestamped `model/backups/` folder. An `AGGRESSION_THRESHOLD` in `.env` overrides the validated metadata value; otherwise the app uses the model's recorded threshold. The training data currently combines general user-generated text sources; it should not be treated as a British-English-specific or independently sourced benchmark without further data collection and evaluation.
+Builds `datasets/cleaned_dataset.csv` (`68,532` unique, non-conflicting rows with `source` and `subtype` columns) and `datasets/dataset_report.json` from the raw sources (fixing misspelled `Not-Bullying` labels in `dataset1`, dropping noisy `other_cyberbullying` and `#mkr` artifacts in `dataset2`, and filtering `dataset4` by `>= 0.66` annotator agreement).
 
-Reproduce the held-out metrics and run the small qualitative behavior suite with:
+### Train & Benchmark
 
 ```bash
-venv/Scripts/python.exe evaluate_model.py
+python train_model.py --dataset1-weight 2.0 --short-msg-weight 1.5
 ```
 
-The hand-written cases are diagnostic examples only, not a replacement for a representative, independently labeled benchmark.
+Benchmarks 7 classifiers with domain + short-message weighting, Platt calibration (`ECE=0.0162`), optional 5-fold Stratified CV, per-source and message-length slices, and trains `model/category_model.pkl`. Previous live artifacts are automatically backed up to a timestamped `model/backups/` folder. Pass `--no-export` to benchmark without overwriting `model/`.
+
+### Evaluate & Verify
+
+```bash
+python evaluate_model.py
+```
+
+Verifies exact holdout reproducibility (`Recorded training report matches: True`), prints per-source, length-slice, and multi-model benchmark tables, regenerates charts in `model/plots/`, and runs the 49-case 3-stage + red-team regression suite.
+
+Current held-out performance (`13,707` messages): **Accuracy `0.8963` | Precision `0.9861` | Recall `0.8815` | F1 `0.9309` | ROC-AUC `0.9712` | PR-AUC `0.9920` | Brier `0.0524` | ECE `0.0162` | Safe FPR `0.0474`** (combined `WARN+BLOCK` Recall **`0.9318`**; 11-class subtype head **`92.27%` accuracy / `0.9266` weighted F1**).
 
 ---
 
@@ -315,7 +323,8 @@ All settings are in `.env` (copy from `.env.example`):
 | `MYSQL_PASSWORD` | (empty) | MySQL password |
 | `MYSQL_DB` | cyber_aggression_copy | Database name (must match `database/schema.sql`) |
 | `MYSQL_PORT` | 3306 | MySQL port |
-| `AGGRESSION_THRESHOLD` | 0.65 | ML blocking threshold (0-1) |
+| `AGGRESSION_THRESHOLD` | `0.860` (from metadata) | Optional ML hard-block threshold override (0–1) |
+| `WARN_THRESHOLD` | `0.705` (from metadata) | Optional ML soft-warning threshold override (0–1) |
 | `SESSION_EXPIRY_HOURS` | 24 | Session lifetime |
 
 ---

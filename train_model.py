@@ -1,24 +1,22 @@
-"""Train, benchmark, calibrate, and export the CyberGuard ML classifier.
+"""Train, benchmark, calibrate, and export CyberGuard AI's real-time classifiers.
 
-Uses the shared `text_preprocessing.preprocess_for_ml` pipeline identically for
-training, validation, testing, and live inference to eliminate train/serve skew.
-
-Applies configurable domain/source sample weighting (default dataset1_weight=2.0)
-so the non-tweet chat domain (dataset1) is not drowned out by Twitter data
-(dataset2 / dataset4) during fitting while avoiding overfitting noisy subtypes.
-
-Benchmarks 7 classifiers on a shared stratified train/validation/test split using
-a word (1-3) + char_wb (3-5) TF-IDF FeatureUnion:
-  1. ComplementNB
-  2. LogisticRegression (class_weight=None, tuned C)
-  3. LogisticRegression (class_weight='balanced', tuned C)
-  4. Calibrated LinearSVC (tuned C, sigmoid calibration)
-  5. SGDClassifier (log_loss, tuned alpha)
-  6. SoftVote (LR_unbalanced + LR_balanced + CalibratedLinearSVC)
-  7. VotingClassifier (LR_balanced + CalibratedLinearSVC + ComplementNB)
+Key efficiency & accuracy upgrades:
+  - Uses shared `text_preprocessing.preprocess_for_ml` (including emoji tokens)
+    identically across dataset prep, training, evaluation, and live inference.
+  - Uses a compact float32 TF-IDF FeatureUnion (word 1-2 + char_wb 3-5, min_df=3),
+    cutting feature count nearly in half while improving F1 and recall.
+  - Applies domain + short-message sample weighting (dataset1=2.0, <=8 words=1.5)
+    so short real-time chat messages and non-tweet examples are not drowned out.
+  - Reports 5-fold Stratified CV stability, ECE (Expected Calibration Error),
+    Brier score, PR-AUC, per-source slices, and message-length slices.
+  - Exports a calibrated warn_threshold alongside the hard-block threshold for
+    3-tier ALLOW / WARN / BLOCK real-time moderation.
+  - Trains a lightweight secondary multi-class subtype classifier
+    (`model/category_model.pkl`) sharing the exact same vectorizer so blocked/warned
+    messages get granular categories at near-zero extra latency.
 
 The held-out test split is kept strictly out of fitting, hard-negative
-augmentation, sample-weight selection, hyperparameter tuning, and thresholding.
+augmentation, hyperparameter tuning, CV, and threshold selection.
 """
 
 from __future__ import annotations
@@ -27,6 +25,7 @@ import argparse
 import json
 import shutil
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,10 +42,11 @@ from sklearn.metrics import (
     average_precision_score,
     brier_score_loss,
     confusion_matrix,
+    f1_score,
     precision_recall_fscore_support,
     roc_auc_score,
 )
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
 from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import FeatureUnion
 from sklearn.svm import LinearSVC
@@ -58,7 +58,10 @@ ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "datasets" / "cleaned_dataset.csv"
 MODEL_DIR = ROOT / "model"
 MAX_VALIDATION_FALSE_POSITIVE_RATE = 0.04
+MAX_WARN_VALIDATION_FPR = 0.10
 DEFAULT_DATASET1_WEIGHT = 2.0
+DEFAULT_SHORT_MSG_WEIGHT = 1.5
+SHORT_MSG_MAX_WORDS = 8
 TEST_SIZE = 0.20
 VALIDATION_SIZE = 0.20
 RANDOM_STATE = 42
@@ -66,14 +69,12 @@ LOGISTIC_C_GRID = (0.5, 1.0, 2.0, 5.0)
 SVC_C_GRID = (0.25, 0.5, 1.0, 2.0)
 SGD_ALPHA_GRID = (1e-5, 3e-5, 1e-4)
 LATENCY_SAMPLE_SIZE = 300
+MIN_SUBTYPE_SAMPLES = 50
 
 # Clean conversational & hard-negative safe examples added ONLY to the training
-# partition so Stage 2 ML learns safe academic, tech, idiomatic, reported-speech,
-# self-deprecating, and positive-profanity contexts now that Stage 1 is restricted
-# strictly to unambiguous severe threats and self-harm.
-# Phrasings are intentionally distinct from evaluate_model.py TEST_SUITE items.
+# partition. Phrasings are intentionally distinct from evaluate_model.py TEST_SUITE.
 HARD_NEGATIVE_SAFE_EXAMPLES = [
-    # Academic / school contexts containing words like class, assignment, assessment, pass
+    # Academic / school contexts
     "We have an assignment due in class at 4 PM.",
     "The assignment for Monday's class covers data structures and algorithms.",
     "Our assessment results for this class will be posted tomorrow morning.",
@@ -86,7 +87,7 @@ HARD_NEGATIVE_SAFE_EXAMPLES = [
     "Did everyone submit the lab assignment on the course portal?",
     "The professor explained the grading rubric for the midterm assessment.",
     "I passed the certification assessment on my second attempt.",
-    # Software / engineering contexts containing kill, abort, crash, dead, dump, attack
+    # Software / engineering contexts
     "We need to kill the process and restart the background worker.",
     "Please kill the hung Python process on port 5000 before deploying.",
     "I had to kill the terminal session because the build froze.",
@@ -121,7 +122,6 @@ HARD_NEGATIVE_SAFE_EXAMPLES = [
     "That new comedy special was damn funny, we laughed all night.",
     "Have a safe trip home and text me once you arrive.",
     # Contextual profanity, positive slang, self-deprecation, and reported speech
-    # (these now reach Stage 2 ML instead of being hard-blocked by Stage 1).
     "That live show was fucking awesome, everyone stood up clapping.",
     "She is fucking brilliant at debugging tricky concurrency bugs.",
     "That was a fucking amazing comeback in the final quarter!",
@@ -138,7 +138,9 @@ HARD_NEGATIVE_SAFE_EXAMPLES = [
 ]
 
 
-def load_data(path: Path) -> tuple[list[str], np.ndarray, list[str], dict[str, int]]:
+def load_data(
+    path: Path,
+) -> tuple[list[str], np.ndarray, list[str], list[str], dict[str, int]]:
     """Load, preprocess with shared preprocess_for_ml(), and deduplicate the dataset."""
     frame = pd.read_csv(path)
     if not {"text", "label"}.issubset(frame.columns):
@@ -149,10 +151,8 @@ def load_data(path: Path) -> tuple[list[str], np.ndarray, list[str], dict[str, i
     frame["label"] = pd.to_numeric(frame["label"], errors="coerce")
     frame = frame[(frame["text"] != "") & frame["label"].isin([0, 1])].copy()
     frame["label"] = frame["label"].astype(int)
-    if "source" in frame.columns:
-        frame["source"] = frame["source"].fillna("unknown").astype(str)
-    else:
-        frame["source"] = "unknown"
+    frame["source"] = frame["source"].fillna("unknown").astype(str) if "source" in frame.columns else "unknown"
+    frame["subtype"] = frame["subtype"].fillna("aggressive").astype(str) if "subtype" in frame.columns else "aggressive"
 
     frame["_key"] = frame["text"].map(preprocess_for_ml)
     frame = frame[frame["_key"].str.len() >= 2].copy()
@@ -170,24 +170,26 @@ def load_data(path: Path) -> tuple[list[str], np.ndarray, list[str], dict[str, i
         frame["_key"].tolist(),
         frame["label"].to_numpy(dtype=int),
         frame["source"].tolist(),
+        frame["subtype"].tolist(),
         counts,
     )
 
 
 def make_vectorizer() -> FeatureUnion:
-    """Create the word (1-3) + character (3-5) TF-IDF FeatureUnion."""
+    """Compact float32 word (1-2) + char_wb (3-5) TF-IDF FeatureUnion."""
     return FeatureUnion(
         [
             (
                 "word",
                 TfidfVectorizer(
                     analyzer="word",
-                    ngram_range=(1, 3),
-                    min_df=2,
-                    max_features=150_000,
+                    ngram_range=(1, 2),
+                    min_df=3,
+                    max_features=80_000,
                     sublinear_tf=True,
                     strip_accents="unicode",
                     max_df=0.98,
+                    dtype=np.float32,
                 ),
             ),
             (
@@ -195,10 +197,11 @@ def make_vectorizer() -> FeatureUnion:
                 TfidfVectorizer(
                     analyzer="char_wb",
                     ngram_range=(3, 5),
-                    min_df=2,
-                    max_features=200_000,
+                    min_df=3,
+                    max_features=100_000,
                     sublinear_tf=True,
                     max_df=0.98,
+                    dtype=np.float32,
                 ),
             ),
         ],
@@ -208,14 +211,19 @@ def make_vectorizer() -> FeatureUnion:
 
 
 def build_sample_weights(
+    texts: list[str],
     sources: list[str],
     dataset1_weight: float = DEFAULT_DATASET1_WEIGHT,
+    short_msg_weight: float = DEFAULT_SHORT_MSG_WEIGHT,
+    short_max_words: int = SHORT_MSG_MAX_WORDS,
 ) -> np.ndarray:
-    """Build per-sample domain weights boosting non-tweet chat data (dataset1)."""
+    """Combine domain weighting (dataset1) and short-message weighting (<=8 words)."""
     weights = np.ones(len(sources), dtype=float)
-    for idx, src in enumerate(sources):
-        if src == "dataset1":
-            weights[idx] = float(dataset1_weight)
+    for idx, (text, src) in enumerate(zip(texts, sources)):
+        w = float(dataset1_weight) if src == "dataset1" else 1.0
+        if len(text.split()) <= short_max_words:
+            w *= float(short_msg_weight)
+        weights[idx] = w
     return weights
 
 
@@ -230,6 +238,19 @@ def aggressive_probabilities(classifier, features) -> np.ndarray:
     return np.asarray(probs[:, index], dtype=float)
 
 
+def compute_ece(labels: np.ndarray, probabilities: np.ndarray, n_bins: int = 10) -> float:
+    """Compute Expected Calibration Error (lower is better calibrated)."""
+    probs = np.clip(probabilities, 0.0, 1.0)
+    bins = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    n = max(1, len(labels))
+    for lo, hi in zip(bins[:-1], bins[1:]):
+        mask = (probs >= lo) & (probs < hi if hi < 1.0 else probs <= hi)
+        if mask.any():
+            ece += (float(mask.sum()) / n) * abs(float(labels[mask].mean()) - float(probs[mask].mean()))
+    return round(float(ece), 4)
+
+
 def score_at_threshold(
     labels: np.ndarray,
     probabilities: np.ndarray,
@@ -237,6 +258,7 @@ def score_at_threshold(
     roc_auc: float | None = None,
     pr_auc: float | None = None,
     brier: float | None = None,
+    ece: float | None = None,
 ) -> dict:
     """Compute binary classification, ranking, and calibration metrics."""
     predicted = probabilities >= threshold
@@ -251,6 +273,8 @@ def score_at_threshold(
         pr_auc = float(average_precision_score(labels, probabilities)) if len(np.unique(labels)) > 1 else 0.0
     if brier is None:
         brier = float(brier_score_loss(labels, np.clip(probabilities, 0.0, 1.0)))
+    if ece is None:
+        ece = compute_ece(labels, probabilities)
     return {
         "threshold": round(float(threshold), 4),
         "accuracy": round(float(accuracy_score(labels, predicted)), 4),
@@ -260,6 +284,7 @@ def score_at_threshold(
         "roc_auc": round(float(roc_auc), 4),
         "pr_auc": round(float(pr_auc), 4),
         "brier_score": round(float(brier), 4),
+        "ece": round(float(ece), 4),
         "false_positive_rate": round(float(fp / max(1, tn + fp)), 4),
         "confusion_matrix": matrix.tolist(),
     }
@@ -273,9 +298,8 @@ def score_by_source(
 ) -> dict[str, dict]:
     """Compute held-out test metrics sliced by dataset source."""
     out: dict[str, dict] = {}
-    unique_sources = sorted(set(sources))
     src_arr = np.asarray(sources)
-    for src in unique_sources:
+    for src in sorted(set(sources)):
         mask = src_arr == src
         sub_labels = labels[mask]
         sub_probs = probabilities[mask]
@@ -289,6 +313,33 @@ def score_by_source(
     return out
 
 
+def score_by_length(
+    labels: np.ndarray,
+    probabilities: np.ndarray,
+    texts: list[str],
+    threshold: float,
+) -> dict[str, dict]:
+    """Compute held-out test metrics sliced by message word count."""
+    word_counts = np.array([len(t.split()) for t in texts])
+    buckets = [
+        ("1_3_words", 0, 3),
+        ("4_8_words", 4, 8),
+        ("9_15_words", 9, 15),
+        ("16plus_words", 16, 10_000),
+    ]
+    out: dict[str, dict] = {}
+    for name, lo, hi in buckets:
+        mask = (word_counts >= lo) & (word_counts <= hi)
+        if not mask.any():
+            continue
+        metrics = score_at_threshold(labels[mask], probabilities[mask], threshold)
+        metrics["count"] = int(mask.sum())
+        metrics["safe_count"] = int((labels[mask] == 0).sum())
+        metrics["aggressive_count"] = int((labels[mask] == 1).sum())
+        out[name] = metrics
+    return out
+
+
 def choose_threshold(
     labels: np.ndarray,
     probabilities: np.ndarray,
@@ -298,6 +349,7 @@ def choose_threshold(
     roc_auc = float(roc_auc_score(labels, probabilities)) if len(np.unique(labels)) > 1 else 0.0
     pr_auc = float(average_precision_score(labels, probabilities)) if len(np.unique(labels)) > 1 else 0.0
     brier = float(brier_score_loss(labels, np.clip(probabilities, 0.0, 1.0)))
+    ece = compute_ece(labels, probabilities)
 
     candidates = np.arange(0.05, 0.991, 0.005)
     y_pos = labels == 1
@@ -327,9 +379,41 @@ def choose_threshold(
 
     best_threshold = best_eligible[1] if best_eligible is not None else best_fallback[1]
     metrics = score_at_threshold(
-        labels, probabilities, best_threshold, roc_auc=roc_auc, pr_auc=pr_auc, brier=brier
+        labels, probabilities, best_threshold, roc_auc=roc_auc, pr_auc=pr_auc, brier=brier, ece=ece
     )
     return best_threshold, metrics
+
+
+def choose_warn_threshold(
+    labels: np.ndarray,
+    probabilities: np.ndarray,
+    block_threshold: float,
+    max_warn_fpr: float = MAX_WARN_VALIDATION_FPR,
+) -> tuple[float, dict]:
+    """Select a lower soft-warning threshold below block_threshold for 3-tier UX."""
+    upper = max(0.05, block_threshold - 0.05)
+    candidates = np.arange(0.05, upper + 1e-6, 0.005)
+    y_pos = labels == 1
+    y_neg = ~y_pos
+    n_pos = int(y_pos.sum())
+    n_neg = int(y_neg.sum())
+
+    best: tuple[tuple[float, float, float], float] | None = None
+    for value in candidates:
+        pred = probabilities >= value
+        tp = int((pred & y_pos).sum())
+        fp = int((pred & y_neg).sum())
+        fn = n_pos - tp
+        fpr = fp / max(1, n_neg)
+        rec = tp / max(1, n_pos)
+        f1 = (2.0 * tp) / max(1, 2 * tp + fp + fn)
+        if fpr <= max_warn_fpr:
+            key = (rec, f1, -fpr)
+            if best is None or key > best[0]:
+                best = (key, float(value))
+
+    warn_t = best[1] if best is not None else max(0.35, block_threshold - 0.20)
+    return round(float(warn_t), 4), score_at_threshold(labels, probabilities, warn_t)
 
 
 def build_logistic_regression(c_value: float, class_weight: str | None = "balanced") -> LogisticRegression:
@@ -342,7 +426,15 @@ def build_logistic_regression(c_value: float, class_weight: str | None = "balanc
     )
 
 
-def build_calibrated_svc(c_value: float = 1.0, class_weight: str | None = None) -> CalibratedClassifierCV:
+def build_calibrated_lr(c_value: float = 2.0, class_weight: str | None = "balanced") -> CalibratedClassifierCV:
+    return CalibratedClassifierCV(
+        estimator=build_logistic_regression(c_value, class_weight=class_weight),
+        cv=3,
+        method="sigmoid",
+    )
+
+
+def build_calibrated_svc(c_value: float = 0.5, class_weight: str | None = None) -> CalibratedClassifierCV:
     return CalibratedClassifierCV(
         estimator=LinearSVC(
             C=c_value,
@@ -355,7 +447,7 @@ def build_calibrated_svc(c_value: float = 1.0, class_weight: str | None = None) 
     )
 
 
-def build_sgd_log(alpha: float = 3e-5) -> SGDClassifier:
+def build_sgd_log(alpha: float = 1e-5) -> SGDClassifier:
     return SGDClassifier(
         loss="log_loss",
         penalty="l2",
@@ -374,19 +466,8 @@ def build_calibrated_ensemble(best_lr_unbal_c: float, best_lr_bal_c: float, best
     return VotingClassifier(
         estimators=[
             ("lr_unbal", build_logistic_regression(best_lr_unbal_c, class_weight=None)),
-            ("lr_bal", build_logistic_regression(best_lr_bal_c, class_weight="balanced")),
+            ("lr_bal_cal", build_calibrated_lr(best_lr_bal_c, class_weight="balanced")),
             ("svc", build_calibrated_svc(best_svc_c, class_weight=None)),
-        ],
-        voting="soft",
-    )
-
-
-def build_legacy_voting_classifier(best_lr_bal_c: float, best_svc_c: float) -> VotingClassifier:
-    return VotingClassifier(
-        estimators=[
-            ("lr", build_logistic_regression(best_lr_bal_c, class_weight="balanced")),
-            ("svc", build_calibrated_svc(best_svc_c, class_weight="balanced")),
-            ("nb", build_complement_nb()),
         ],
         voting="soft",
     )
@@ -437,6 +518,94 @@ def augment_training_split(
     return augmented_texts, augmented_labels, augmented_sources, len(added)
 
 
+def train_subtype_classifier(
+    vectorizer: FeatureUnion,
+    train_texts: list[str],
+    train_labels: np.ndarray,
+    train_subtypes: list[str],
+    test_texts: list[str],
+    test_labels: np.ndarray,
+    test_subtypes: list[str],
+) -> tuple[LogisticRegression | None, dict]:
+    """Train a lightweight multi-class subtype classifier sharing the main vectorizer."""
+    pos_train = [
+        (t, s)
+        for t, y, s in zip(train_texts, train_labels, train_subtypes)
+        if y == 1 and s not in {"safe", "unknown", ""}
+    ]
+    counts = Counter(s for _, s in pos_train)
+    valid_classes = {s for s, c in counts.items() if c >= MIN_SUBTYPE_SAMPLES}
+    if len(valid_classes) < 2:
+        return None, {"enabled": False}
+
+    tr_t = [t for t, s in pos_train if s in valid_classes]
+    tr_s = [s for _, s in pos_train if s in valid_classes]
+    te_pairs = [
+        (t, s)
+        for t, y, s in zip(test_texts, test_labels, test_subtypes)
+        if y == 1 and s in valid_classes
+    ]
+    te_t = [t for t, _ in te_pairs]
+    te_s = [s for _, s in te_pairs]
+
+    X_tr = vectorizer.transform(tr_t)
+    X_te = vectorizer.transform(te_t)
+
+    clf = LogisticRegression(
+        C=2.0,
+        class_weight="balanced",
+        max_iter=1000,
+        solver="lbfgs",
+        random_state=RANDOM_STATE,
+    )
+    t0 = time.perf_counter()
+    clf.fit(X_tr, tr_s)
+    train_s = round(time.perf_counter() - t0, 2)
+    preds = clf.predict(X_te)
+
+    metrics = {
+        "enabled": True,
+        "classes": sorted(valid_classes),
+        "train_samples": len(tr_s),
+        "test_samples": len(te_s),
+        "accuracy": round(float(accuracy_score(te_s, preds)), 4),
+        "macro_f1": round(float(f1_score(te_s, preds, average="macro", zero_division=0)), 4),
+        "weighted_f1": round(float(f1_score(te_s, preds, average="weighted", zero_division=0)), 4),
+        "train_time_seconds": train_s,
+    }
+    return clf, metrics
+
+
+def run_cv_summary(
+    factory,
+    full_train_features,
+    full_train_labels: np.ndarray,
+    full_train_weights: np.ndarray,
+) -> dict:
+    """5-fold stratified CV on the full training partition to verify stability."""
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    scores = cross_validate(
+        factory(),
+        full_train_features,
+        full_train_labels,
+        cv=cv,
+        scoring=("roc_auc", "average_precision", "f1", "neg_brier_score"),
+        params={"sample_weight": full_train_weights},
+        n_jobs=1,
+    )
+    return {
+        "folds": 5,
+        "roc_auc_mean": round(float(scores["test_roc_auc"].mean()), 4),
+        "roc_auc_std": round(float(scores["test_roc_auc"].std()), 4),
+        "pr_auc_mean": round(float(scores["test_average_precision"].mean()), 4),
+        "pr_auc_std": round(float(scores["test_average_precision"].std()), 4),
+        "f1_mean": round(float(scores["test_f1"].mean()), 4),
+        "f1_std": round(float(scores["test_f1"].std()), 4),
+        "brier_mean": round(float(-scores["test_neg_brier_score"].mean()), 4),
+        "brier_std": round(float(scores["test_neg_brier_score"].std()), 4),
+    }
+
+
 def write_json(path: Path, value: dict | list) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
@@ -445,7 +614,7 @@ def backup_live_artifacts() -> Path | None:
     """Back up existing live model artifacts before replacing them."""
     existing = [
         MODEL_DIR / name
-        for name in ("model.pkl", "vectorizer.pkl", "model_metadata.json")
+        for name in ("model.pkl", "vectorizer.pkl", "category_model.pkl", "model_metadata.json")
         if (MODEL_DIR / name).exists()
     ]
     if not existing:
@@ -479,9 +648,9 @@ def tune_hyperparameter(
         thresh, val_m = choose_threshold(val_labels, val_probs, max_fpr=max_fpr)
         results.append({"param": param, **val_m})
         print(
-            f"  param={str(param):<7} | thresh={thresh:.3f} | val_F1={val_m['f1']:.4f} "
+            f"  param={str(param):<7} | thr={thresh:.3f} | val_F1={val_m['f1']:.4f} "
             f"| val_Rec={val_m['recall']:.4f} | val_FPR={val_m['false_positive_rate']:.4f} "
-            f"| val_AUC={val_m['roc_auc']:.4f} | Brier={val_m['brier_score']:.4f}"
+            f"| AUC={val_m['roc_auc']:.4f} | Brier={val_m['brier_score']:.4f} | ECE={val_m['ece']:.4f}"
         )
         key = (val_m["f1"], val_m["roc_auc"], -val_m["brier_score"])
         if val_m["false_positive_rate"] <= max_fpr and key > best_score:
@@ -495,22 +664,16 @@ def tune_hyperparameter(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=DATA_FILE, help="CSV with text,label[,source] columns")
+    parser.add_argument("--data", type=Path, default=DATA_FILE, help="CSV with text,label[,source,subtype] columns")
     parser.add_argument("--max-fpr", type=float, default=MAX_VALIDATION_FALSE_POSITIVE_RATE)
-    parser.add_argument(
-        "--dataset1-weight",
-        type=float,
-        default=DEFAULT_DATASET1_WEIGHT,
-        help="Domain sample weight applied to dataset1 (non-tweet chat domain) during training.",
-    )
-    parser.add_argument(
-        "--no-export",
-        action="store_true",
-        help="Run benchmarking without overwriting live model/ artifacts.",
-    )
+    parser.add_argument("--max-warn-fpr", type=float, default=MAX_WARN_VALIDATION_FPR)
+    parser.add_argument("--dataset1-weight", type=float, default=DEFAULT_DATASET1_WEIGHT)
+    parser.add_argument("--short-msg-weight", type=float, default=DEFAULT_SHORT_MSG_WEIGHT)
+    parser.add_argument("--skip-cv", action="store_true", help="Skip 5-fold CV summary for faster runs.")
+    parser.add_argument("--no-export", action="store_true", help="Benchmark without overwriting model/ artifacts.")
     args = parser.parse_args()
 
-    texts, labels, sources, class_counts = load_data(args.data)
+    texts, labels, sources, subtypes, class_counts = load_data(args.data)
     all_indices = np.arange(len(labels))
     train_indices, test_indices = train_test_split(
         all_indices,
@@ -533,9 +696,11 @@ def main() -> None:
     raw_train_texts = [texts[i] for i in train_indices]
     raw_train_labels = labels[train_indices]
     raw_train_sources = [sources[i] for i in train_indices]
+    raw_train_subtypes = [subtypes[i] for i in train_indices]
     test_texts = [texts[i] for i in test_indices]
     test_labels = labels[test_indices]
     test_sources = [sources[i] for i in test_indices]
+    test_subtypes = [subtypes[i] for i in test_indices]
 
     fit_texts, fit_labels, fit_sources, fit_added = augment_training_split(
         raw_fit_texts, raw_fit_labels, raw_fit_sources, HARD_NEGATIVE_SAFE_EXAMPLES
@@ -544,22 +709,25 @@ def main() -> None:
         raw_train_texts, raw_train_labels, raw_train_sources, HARD_NEGATIVE_SAFE_EXAMPLES
     )
 
-    fit_weights = build_sample_weights(fit_sources, dataset1_weight=args.dataset1_weight)
-    full_train_weights = build_sample_weights(full_train_sources, dataset1_weight=args.dataset1_weight)
+    fit_weights = build_sample_weights(
+        fit_texts, fit_sources, args.dataset1_weight, args.short_msg_weight
+    )
+    full_train_weights = build_sample_weights(
+        full_train_texts, full_train_sources, args.dataset1_weight, args.short_msg_weight
+    )
 
     print(f"scikit-learn version: {sklearn.__version__}")
     print(f"Dataset: {args.data} | {len(texts):,} unique, non-conflicting examples; labels={class_counts}")
     print(
-        f"Domain sample weights: dataset1={args.dataset1_weight:.2f}, "
-        "dataset2=1.00, dataset4=1.00, hard_negative=1.00"
+        f"Sample weights: dataset1={args.dataset1_weight:.2f}, "
+        f"short(<={SHORT_MSG_MAX_WORDS} words)={args.short_msg_weight:.2f}"
     )
     print(
         f"Split: fit={len(fit_texts):,} (+{fit_added} hard-negatives), "
-        f"validation={len(validation_texts):,}, "
-        f"test={len(test_texts):,}"
+        f"validation={len(validation_texts):,}, test={len(test_texts):,}"
     )
 
-    print("\nFitting TF-IDF FeatureUnion (word 1-3 + char_wb 3-5) on preprocess_for_ml() text...")
+    print("\nFitting compact float32 TF-IDF FeatureUnion (word 1-2 + char_wb 3-5, min_df=3)...")
     val_vectorizer = make_vectorizer()
     fit_features = val_vectorizer.fit_transform(fit_texts)
     val_features = val_vectorizer.transform(validation_texts)
@@ -627,6 +795,11 @@ def main() -> None:
             lambda: build_logistic_regression(best_lr_bal_c, class_weight="balanced"),
         ),
         (
+            "calibrated_lr_bal",
+            f"CalibratedLR(C={best_lr_bal_c},sig)",
+            lambda: build_calibrated_lr(best_lr_bal_c, class_weight="balanced"),
+        ),
+        (
             "calibrated_linear_svc",
             f"CalibratedLinearSVC(C={best_svc_c})",
             lambda: build_calibrated_svc(best_svc_c, class_weight=None),
@@ -638,18 +811,14 @@ def main() -> None:
         ),
         (
             "calibrated_ensemble",
-            "SoftVote(LRu+LRb+SVC)",
+            "SoftVote(LRu+CalLR+SVC)",
             lambda: build_calibrated_ensemble(best_lr_unbal_c, best_lr_bal_c, best_svc_c),
-        ),
-        (
-            "voting_ensemble",
-            "VotingClassifier(LR+SVC+NB)",
-            lambda: build_legacy_voting_classifier(best_lr_bal_c, best_svc_c),
         ),
     ]
 
     benchmark_results = []
     fitted_final_models = {}
+    val_probabilities_map = {}
     test_probabilities_map = {}
 
     print("\nBenchmarking 7 classifiers on held-out test set...")
@@ -671,6 +840,7 @@ def main() -> None:
         latency_ms = measure_inference_latency_ms(final_vectorizer, final_clf, test_texts)
 
         fitted_final_models[model_key] = final_clf
+        val_probabilities_map[model_key] = val_probs
         test_probabilities_map[model_key] = test_probs
 
         record = {
@@ -689,20 +859,29 @@ def main() -> None:
             f"| Acc={test_metrics['accuracy']:.4f} | Prec={test_metrics['precision']:.4f} "
             f"| Rec={test_metrics['recall']:.4f} | F1={test_metrics['f1']:.4f} "
             f"| AUC={test_metrics['roc_auc']:.4f} | PR={test_metrics['pr_auc']:.4f} "
-            f"| Brier={test_metrics['brier_score']:.4f} | FPR={test_metrics['false_positive_rate']:.4f} "
-            f"| Lat={latency_ms:.3f}ms"
+            f"| Brier={test_metrics['brier_score']:.4f} | ECE={test_metrics['ece']:.4f} "
+            f"| FPR={test_metrics['false_positive_rate']:.4f} | Lat={latency_ms:.3f}ms"
         )
 
+    # Prefer well-calibrated high-F1 models (ECE <= 0.025 when within 0.004 F1 of peak)
+    # so displayed confidence scores and warn/block thresholds are trustworthy in real time.
     eligible_models = [
         r for r in benchmark_results
         if r["validation_metrics"]["false_positive_rate"] <= args.max_fpr
     ]
     pool = eligible_models if eligible_models else benchmark_results
+    max_val_f1 = max(r["validation_metrics"]["f1"] for r in pool)
+    well_calibrated_near_best = [
+        r for r in pool
+        if r["validation_metrics"]["f1"] >= max_val_f1 - 0.004
+        and r["validation_metrics"]["ece"] <= 0.025
+    ]
+    select_pool = well_calibrated_near_best if well_calibrated_near_best else pool
     winner = max(
-        pool,
+        select_pool,
         key=lambda r: (
             r["validation_metrics"]["f1"],
-            r["validation_metrics"]["recall"],
+            -r["validation_metrics"]["ece"],
             r["validation_metrics"]["roc_auc"],
             -r["validation_metrics"]["brier_score"],
         ),
@@ -710,24 +889,77 @@ def main() -> None:
     winner["is_selected"] = True
     winning_key = winner["model_key"]
     winning_clf = fitted_final_models[winning_key]
+    winning_val_probs = val_probabilities_map[winning_key]
     winning_test_probs = test_probabilities_map[winning_key]
+    winning_factory = dict((k, f) for k, _, f in model_specs)[winning_key]
+
+    warn_threshold, warn_val_metrics = choose_warn_threshold(
+        validation_labels, winning_val_probs, winner["threshold"], max_warn_fpr=args.max_warn_fpr
+    )
+    warn_test_metrics = score_at_threshold(test_labels, winning_test_probs, warn_threshold)
     per_source_metrics = score_by_source(
         test_labels, winning_test_probs, test_sources, winner["threshold"]
+    )
+    per_length_metrics = score_by_length(
+        test_labels, winning_test_probs, test_texts, winner["threshold"]
     )
 
     print(
         f"\nSelected best model: {winner['model_name']} "
-        f"(threshold={winner['threshold']:.4f}, test Acc={winner['accuracy']:.4f}, "
-        f"F1={winner['f1']:.4f}, Recall={winner['recall']:.4f}, "
-        f"AUC={winner['roc_auc']:.4f}, PR-AUC={winner['pr_auc']:.4f}, "
-        f"FPR={winner['false_positive_rate']:.4f})"
+        f"(block_thr={winner['threshold']:.4f}, warn_thr={warn_threshold:.4f}, "
+        f"test Acc={winner['accuracy']:.4f}, F1={winner['f1']:.4f}, Rec={winner['recall']:.4f}, "
+        f"AUC={winner['roc_auc']:.4f}, Brier={winner['brier_score']:.4f}, ECE={winner['ece']:.4f}, "
+        f"FPR={winner['false_positive_rate']:.4f}, Lat={winner['avg_inference_latency_ms']:.3f}ms)"
     )
+    print(
+        f"Soft-WARN band ({warn_threshold:.3f}..{winner['threshold']:.3f}): "
+        f"combined WARN+BLOCK test Rec={warn_test_metrics['recall']:.4f}, "
+        f"FPR={warn_test_metrics['false_positive_rate']:.4f}, F1={warn_test_metrics['f1']:.4f}"
+    )
+
     print("\nWinning model held-out metrics by dataset source:")
     for src, sm in per_source_metrics.items():
         print(
             f"  {src:<10} (n={sm['count']:>5}, safe={sm['safe_count']:>4}, aggr={sm['aggressive_count']:>5}) "
             f"| Acc={sm['accuracy']:.4f} | Prec={sm['precision']:.4f} | Rec={sm['recall']:.4f} "
-            f"| F1={sm['f1']:.4f} | AUC={sm['roc_auc']:.4f} | FPR={sm['false_positive_rate']:.4f}"
+            f"| F1={sm['f1']:.4f} | AUC={sm['roc_auc']:.4f} | ECE={sm['ece']:.4f} | FPR={sm['false_positive_rate']:.4f}"
+        )
+
+    print("\nWinning model held-out metrics by message length:")
+    for bname, lm in per_length_metrics.items():
+        print(
+            f"  {bname:<13} (n={lm['count']:>5}, safe={lm['safe_count']:>4}, aggr={lm['aggressive_count']:>5}) "
+            f"| Rec={lm['recall']:.4f} | FPR={lm['false_positive_rate']:.4f} | F1={lm['f1']:.4f}"
+        )
+
+    cv_summary = None
+    if not args.skip_cv:
+        print("\nRunning 5-fold Stratified CV on full training partition...")
+        cv_summary = run_cv_summary(
+            winning_factory, full_train_features, full_train_labels, full_train_weights
+        )
+        print(
+            f"  5-fold CV | AUC={cv_summary['roc_auc_mean']:.4f}±{cv_summary['roc_auc_std']:.4f} "
+            f"| PR={cv_summary['pr_auc_mean']:.4f}±{cv_summary['pr_auc_std']:.4f} "
+            f"| F1@0.5={cv_summary['f1_mean']:.4f}±{cv_summary['f1_std']:.4f} "
+            f"| Brier={cv_summary['brier_mean']:.4f}±{cv_summary['brier_std']:.4f}"
+        )
+
+    print("\nTraining secondary multi-class subtype classifier (sharing vectorizer)...")
+    category_clf, category_metrics = train_subtype_classifier(
+        final_vectorizer,
+        raw_train_texts,
+        raw_train_labels,
+        raw_train_subtypes,
+        test_texts,
+        test_labels,
+        test_subtypes,
+    )
+    if category_metrics.get("enabled"):
+        print(
+            f"  Subtype head ({len(category_metrics['classes'])} classes) | "
+            f"Acc={category_metrics['accuracy']:.4f} | MacroF1={category_metrics['macro_f1']:.4f} | "
+            f"WeightedF1={category_metrics['weighted_f1']:.4f} | fit={category_metrics['train_time_seconds']:.2f}s"
         )
 
     if args.no_export:
@@ -741,6 +973,8 @@ def main() -> None:
 
     joblib.dump(winning_clf, MODEL_DIR / "model.pkl", compress=3)
     joblib.dump(final_vectorizer, MODEL_DIR / "vectorizer.pkl", compress=3)
+    if category_clf is not None:
+        joblib.dump(category_clf, MODEL_DIR / "category_model.pkl", compress=3)
 
     np.savez_compressed(
         MODEL_DIR / "benchmark_curves.npz",
@@ -758,13 +992,16 @@ def main() -> None:
         "model_name": winner["model_name"],
         "sklearn_version": sklearn.__version__,
         "preprocessing": "text_preprocessing.preprocess_for_ml",
+        "vectorizer": "compact_float32_word_1_2_char_wb_3_5_min_df_3",
         "dataset": dataset_name,
         "dataset_size": len(texts),
         "class_counts": class_counts,
-        "domain_sample_weights": {
+        "sample_weights": {
             "dataset1": float(args.dataset1_weight),
             "dataset2": 1.0,
             "dataset4": 1.0,
+            "short_message_max_words": SHORT_MSG_MAX_WORDS,
+            "short_message_multiplier": float(args.short_msg_weight),
             "hard_negative": 1.0,
         },
         "hard_negative_examples_added": train_added,
@@ -774,9 +1011,13 @@ def main() -> None:
         "random_state": RANDOM_STATE,
         "training_date": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "threshold": winner["threshold"],
+        "warn_threshold": warn_threshold,
         "threshold_selection": (
             "maximum validation recall with safe-message false-positive rate <= "
-            f"{args.max_fpr:.2f}"
+            f"{args.max_fpr:.2f}; prefers calibrated models (ECE <= 0.025) within 0.004 F1"
+        ),
+        "warn_threshold_selection": (
+            f"maximum validation recall below block threshold with FPR <= {args.max_warn_fpr:.2f}"
         ),
         "selected_hyperparameters": {
             "lr_unbalanced_c": best_lr_unbal_c,
@@ -784,11 +1025,10 @@ def main() -> None:
             "calibrated_svc_c": best_svc_c,
             "sgd_alpha": best_sgd_alpha,
         },
-        "logistic_c_tuning": lr_bal_tuning,
-        "logistic_unbalanced_c_tuning": lr_unbal_tuning,
-        "svc_c_tuning": svc_tuning,
-        "sgd_alpha_tuning": sgd_tuning,
+        "cv_5fold_summary": cv_summary,
         "validation_metrics": winner["validation_metrics"],
+        "warn_validation_metrics": warn_val_metrics,
+        "warn_test_metrics": warn_test_metrics,
         "test_metrics": {
             "threshold": winner["threshold"],
             "accuracy": winner["accuracy"],
@@ -798,10 +1038,13 @@ def main() -> None:
             "roc_auc": winner["roc_auc"],
             "pr_auc": winner["pr_auc"],
             "brier_score": winner["brier_score"],
+            "ece": winner["ece"],
             "false_positive_rate": winner["false_positive_rate"],
             "confusion_matrix": winner["confusion_matrix"],
         },
         "test_metrics_by_source": per_source_metrics,
+        "test_metrics_by_length": per_length_metrics,
+        "subtype_classifier": category_metrics,
         "avg_inference_latency_ms": winner["avg_inference_latency_ms"],
         "feature_count": int(full_train_features.shape[1]),
         "labels": {"0": "SAFE", "1": "AGGRESSIVE"},
@@ -811,16 +1054,20 @@ def main() -> None:
     benchmark_payload = {
         "generated_at": metadata["training_date"],
         "sklearn_version": sklearn.__version__,
-        "preprocessing": "text_preprocessing.preprocess_for_ml",
+        "preprocessing": metadata["preprocessing"],
+        "vectorizer": metadata["vectorizer"],
         "dataset": dataset_name,
-        "domain_sample_weights": metadata["domain_sample_weights"],
+        "sample_weights": metadata["sample_weights"],
         "test_size": len(test_texts),
         "max_validation_fpr": args.max_fpr,
         "selected_model_key": winning_key,
         "selected_model_name": winner["model_name"],
-        "selected_hyperparameters": metadata["selected_hyperparameters"],
+        "warn_threshold": warn_threshold,
+        "cv_5fold_summary": cv_summary,
+        "subtype_classifier": category_metrics,
         "models": benchmark_results,
         "selected_test_metrics_by_source": per_source_metrics,
+        "selected_test_metrics_by_length": per_length_metrics,
     }
     write_json(MODEL_DIR / "benchmark_results.json", benchmark_payload)
     print(f"Exported live artifacts to {MODEL_DIR}")

@@ -10,6 +10,8 @@ import os
 import json
 import logging
 import datetime
+import threading
+from collections import deque
 from functools import wraps
 
 from flask import (
@@ -23,6 +25,11 @@ from mysql.connector import pooling
 
 from config import Config
 from detection_engine import predict_aggression
+
+# In-memory per-(sender, receiver) context window for multi-turn abuse checks.
+_RECENT_CHAT_LOCK = threading.Lock()
+_RECENT_CHAT_BUFFER = {}
+_RECENT_CHAT_MAXLEN = 4
 
 # ============================================================
 # Logging setup
@@ -1357,15 +1364,30 @@ def handle_send_message(data):
     # Normalize both formats here.
     # ------------------------------------------------------------
     try:
+        pair_key = (sender, receiver)
+        with _RECENT_CHAT_LOCK:
+            recent_messages = list(_RECENT_CHAT_BUFFER.get(pair_key, ()))
+
         result = predict_aggression(
             message_text,
-            threshold=Config.AGGRESSION_THRESHOLD
+            threshold=Config.AGGRESSION_THRESHOLD,
+            recent_messages=recent_messages,
         )
 
         if not isinstance(result, dict):
             raise ValueError("Detection engine returned an invalid result.")
 
         blocked = bool(result.get("blocked", False))
+        action = result.get("action", "BLOCK" if blocked else "ALLOW")
+        severity = result.get("severity", "HIGH" if blocked else "NONE")
+        explanation = result.get(
+            "explanation",
+            "The message was identified as aggressive or harmful." if blocked else "Safe message."
+        )
+
+        with _RECENT_CHAT_LOCK:
+            buf = _RECENT_CHAT_BUFFER.setdefault(pair_key, deque(maxlen=_RECENT_CHAT_MAXLEN))
+            buf.append({"text": message_text, "blocked": blocked})
 
         label = result.get(
             "label",
@@ -1392,6 +1414,7 @@ def handle_send_message(data):
 
         logger.info(
             f"[ML DETECTION] sender={sender} receiver={receiver} "
+            f"action={action} severity={severity} category={category} "
             f"label={label} blocked={blocked} "
             f"confidence={confidence:.4f} reason={reason}"
         )
@@ -1529,8 +1552,11 @@ def handle_send_message(data):
                     "to": receiver,
                     "message": blocked_placeholder,
                     "classification": label,
+                    "category": category,
+                    "severity": severity,
+                    "action": action,
                     "violations": new_count,
-                    "reason": "The message was identified as aggressive or harmful.",
+                    "reason": explanation,
                 }
             )
 

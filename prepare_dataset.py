@@ -133,6 +133,9 @@ def load_dataset2(path: Path, stats: dict, include_other: bool = False) -> list[
                 continue
 
             text = clean_raw_text(row.get("tweet_text") or "")
+            # Strip My Kitchen Rules TV-show hashtag artifact specific to dataset2.
+            text = re.sub(r"(?i)(?:^|\s)#?mkr(?=\s|$|[.,!?;:])", " ", text)
+            text = _WHITESPACE_RE.sub(" ", text).strip()
             if not text:
                 dropped["empty_text"] += 1
                 continue

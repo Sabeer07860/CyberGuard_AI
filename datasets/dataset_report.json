@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26 17:35:56 UTC",
+  "generated_at": "2026-12-27 19:34:53 UTC",
   "options": {
     "include_dataset2_other": false,
     "include_dataset3": false,
@@ -21,11 +21,11 @@
     "dataset2": {
       "counts": {
         "raw": 47692,
-        "label_0": 7930,
-        "label_1": 31917
+        "label_0": 7927,
+        "label_1": 31915
       },
       "dropped": {
-        "empty_text": 22,
+        "empty_text": 27,
         "other_cyberbullying_excluded": 7823
       }
     },
@@ -40,47 +40,47 @@
       }
     }
   },
-  "total_input_records": 73009,
-  "dropped_too_short": 102,
-  "dropped_conflicting_rows": 517,
-  "dropped_conflicting_unique_keys": 186,
-  "dropped_duplicate_rows": 3852,
-  "final_rows": 68538,
+  "total_input_records": 73004,
+  "dropped_too_short": 101,
+  "dropped_conflicting_rows": 514,
+  "dropped_conflicting_unique_keys": 187,
+  "dropped_duplicate_rows": 3855,
+  "final_rows": 68534,
   "class_counts": {
-    "0": 14243,
-    "1": 54295
+    "0": 14232,
+    "1": 54302
   },
-  "imbalance_ratio_1_to_0": 3.812,
+  "imbalance_ratio_1_to_0": 3.815,
   "source_counts": {
-    "dataset1": 5733,
-    "dataset2": 38887,
-    "dataset4": 23918
+    "dataset1": 5732,
+    "dataset2": 38869,
+    "dataset4": 23933
   },
   "source_class_counts": {
     "dataset1:0": 2597,
-    "dataset1:1": 3136,
-    "dataset2:0": 7601,
-    "dataset2:1": 31286,
-    "dataset4:0": 4045,
-    "dataset4:1": 19873
+    "dataset1:1": 3135,
+    "dataset2:0": 7589,
+    "dataset2:1": 31280,
+    "dataset4:0": 4046,
+    "dataset4:1": 19887
   },
   "subtype_counts": {
-    "offensive_language": 18507,
-    "safe": 14243,
+    "offensive_language": 18521,
+    "safe": 14232,
     "religion": 8350,
     "ethnicity": 7946,
     "age": 7928,
-    "gender": 7590,
+    "gender": 7584,
     "hate_speech": 1366,
     "troll": 805,
     "sexual": 657,
     "vocational": 463,
     "political": 463,
-    "threat": 195,
+    "threat": 194,
     "cyberbullying": 25
   },
   "avg_text_length_chars": {
-    "0": 75.7,
-    "1": 121.8
+    "0": 75.2,
+    "1": 121.7
   }
 }

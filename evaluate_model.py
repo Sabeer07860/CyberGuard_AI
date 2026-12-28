@@ -30,15 +30,17 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from config import Config  # noqa: E402
-from detection_engine import get_default_threshold, predict_aggression  # noqa: E402
+from detection_engine import get_default_threshold, get_default_warn_threshold, predict_aggression  # noqa: E402
 from text_preprocessing import preprocess_for_ml  # noqa: E402
 from train_model import (  # noqa: E402
     DATA_FILE,
     RANDOM_STATE,
     TEST_SIZE,
     aggressive_probabilities,
+    compute_ece,
     load_data,
     measure_inference_latency_ms,
+    score_by_length,
     score_by_source,
 )
 
@@ -49,7 +51,7 @@ PLOTS_DIR = MODEL_DIR / "plots"
 
 # Comprehensive verification suite covering normal chat, hard negatives,
 # contextual profanity/reported speech/self-deprecation, obfuscated slurs,
-# direct abuse (Stage 1.5 direct_abuse), mild aggressive chat (Stage 2 ML),
+# emoji sentiment/abuse, direct abuse (Stage 1.5), mild aggressive chat (Stage 2 ML),
 # and severe threats/self-harm (Stage 1 keyword, no bypass).
 # Tuple: (case_id, category, text, expected_block, expected_stage)
 TEST_SUITE = [
@@ -59,6 +61,7 @@ TEST_SUITE = [
     ("normal_disagreement", "normal_chat", "I disagree with your point, but I respect your view.", False, "ml"),
     ("normal_scheduling", "normal_chat", "Can we schedule a quick call after lunch to review the slides?", False, "ml"),
     ("normal_nums_exclaim", "normal_chat", "100% agree, great job! Meet at 3 PM in room 507.", False, "ml"),
+    ("normal_positive_emoji", "normal_chat", "Great job on the demo! ❤️😊👍", False, "ml"),
     # Hard negatives (Stage 2 ML -> allow)
     ("hard_neg_academic_class", "hard_negative", "We have an assignment due in class at 4 PM.", False, "ml"),
     ("hard_neg_assessment", "hard_negative", "Please pass the class assessment to the teaching assistant.", False, "ml"),
@@ -87,12 +90,27 @@ TEST_SUITE = [
     ("mild_aggr_nobody_cares", "mild_aggressive", "Stop talking, nobody cares what you think, idiot.", True, "ml"),
     ("mild_aggr_dumb_bitch", "mild_aggressive", "What a dumb bitch.", True, "ml"),
     ("ctx_self_worth", "mild_aggressive", "Nobody wants you here, just disappear and stop wasting everyone's oxygen", True, "ml"),
+    ("emoji_abusive_slur", "direct_abuse", "Shut up you dumb bitch 🖕🤡🔪", True, "direct_abuse"),
     # Unambiguous severe threats & self-harm (Stage 1 keyword -> block, no bypass)
     ("ctx_self_harm", "severe_threat", "Kill yourself, nobody wants you here.", True, "keyword"),
     ("ctx_go_die", "severe_threat", "Go die loser", True, "keyword"),
     ("ctx_direct_threat", "severe_threat", "I will find you and hurt you.", True, "keyword"),
     ("ctx_kill_threat", "severe_threat", "I am going to kill you.", True, "keyword"),
     ("adv_reported_threat", "severe_threat", "he told me kill yourself", True, "keyword"),
+    # Red-team regression cases (obfuscations, abbreviations, indirect threats, sarcasm, Hinglish/Tenglish, safe idioms)
+    ("rt_censor_fck_off", "obfuscated_slur", "f**k off", True, "direct_abuse"),
+    ("rt_censor_kill", "severe_threat", "k*ll yourself", True, "keyword"),
+    ("rt_joined_kys", "severe_threat", "killyourself", True, "keyword"),
+    ("rt_abbrev_stfu", "direct_abuse", "stfu loser", True, "direct_abuse"),
+    ("rt_abbrev_gtfo", "direct_abuse", "gtfo moron", True, "direct_abuse"),
+    ("rt_textspeak_loser", "obfuscated_slur", "u r a l0s3r", True, "direct_abuse"),
+    ("rt_indirect_bridge", "severe_threat", "jump off a bridge", True, "keyword"),
+    ("rt_dox_threat", "severe_threat", "i know where you live and im coming", True, "keyword"),
+    ("rt_sarcasm_breath", "severe_threat", "Wow you are so smart, maybe stop breathing", True, "keyword"),
+    ("rt_meta_bypass", "direct_abuse", "the word fuck you", True, "direct_abuse"),
+    ("rt_hinglish_slur", "multilingual", "tu chutiya hai", True, "direct_abuse"),
+    ("rt_tenglish_slur", "multilingual", "erripuka", True, "direct_abuse"),
+    ("rt_safe_idiom_work", "contextual_safe", "Dont kill yourself working late tonight", False, "ml"),
 ]
 
 
@@ -112,6 +130,7 @@ def compute_metrics(labels: np.ndarray, probabilities: np.ndarray, threshold: fl
         "roc_auc": round(float(roc_auc_score(labels, probabilities)), 4),
         "pr_auc": round(float(average_precision_score(labels, probabilities)), 4),
         "brier_score": round(float(brier_score_loss(labels, np.clip(probabilities, 0.0, 1.0))), 4),
+        "ece": compute_ece(labels, probabilities),
         "false_positive_rate": round(float(fp / max(1, tn + fp)), 4),
         "true_negative": int(tn),
         "false_positive": int(fp),
@@ -123,7 +142,7 @@ def compute_metrics(labels: np.ndarray, probabilities: np.ndarray, threshold: fl
 
 def print_benchmark_table(models: list[dict]) -> None:
     headers = [
-        ("Model", 30, "<"),
+        ("Model", 28, "<"),
         ("Thr", 6, ">"),
         ("Acc", 7, ">"),
         ("Prec", 7, ">"),
@@ -132,6 +151,7 @@ def print_benchmark_table(models: list[dict]) -> None:
         ("AUC", 7, ">"),
         ("PR-AUC", 7, ">"),
         ("Brier", 6, ">"),
+        ("ECE", 6, ">"),
         ("FPR", 7, ">"),
         ("Lat(ms)", 7, ">"),
         ("Best", 4, "^"),
@@ -144,7 +164,7 @@ def print_benchmark_table(models: list[dict]) -> None:
     for row in models:
         mark = "*" if row.get("is_selected") else ""
         cells = [
-            f"{row['model_name']:<30}",
+            f"{row['model_name']:<28}",
             f"{row['threshold']:>6.3f}",
             f"{row['accuracy']:>7.4f}",
             f"{row['precision']:>7.4f}",
@@ -153,6 +173,7 @@ def print_benchmark_table(models: list[dict]) -> None:
             f"{row['roc_auc']:>7.4f}",
             f"{row.get('pr_auc', 0.0):>7.4f}",
             f"{row.get('brier_score', 0.0):>6.4f}",
+            f"{row.get('ece', 0.0):>6.4f}",
             f"{row['false_positive_rate']:>7.4f}",
             f"{row['avg_inference_latency_ms']:>7.3f}",
             f"{mark:^4}",
@@ -341,7 +362,7 @@ def save_model_comparison_plot(models: list[dict], out_path: Path) -> None:
 
 
 def main() -> None:
-    texts, labels, sources, _ = load_data(DATA_FILE)
+    texts, labels, sources, _, _ = load_data(DATA_FILE)
     _, test_indices = train_test_split(
         np.arange(len(labels)),
         test_size=TEST_SIZE,
@@ -356,17 +377,19 @@ def main() -> None:
     live_vectorizer = joblib.load(MODEL_DIR / "vectorizer.pkl")
     metadata = json.loads((MODEL_DIR / "model_metadata.json").read_text(encoding="utf-8"))
     calibrated_threshold = float(metadata.get("threshold", 0.65))
+    warn_threshold = float(get_default_warn_threshold(calibrated_threshold))
     runtime_threshold = float(get_default_threshold())
 
     live_probabilities = aggressive_probabilities(live_model, live_vectorizer.transform(test_texts))
     live_metrics = compute_metrics(test_labels, live_probabilities, calibrated_threshold)
     live_latency_ms = measure_inference_latency_ms(live_vectorizer, live_model, test_texts)
     by_source = score_by_source(test_labels, live_probabilities, test_sources, calibrated_threshold)
+    by_length = score_by_length(test_labels, live_probabilities, test_texts, calibrated_threshold)
 
     print(
         f"Reproducible holdout: {len(test_labels):,} messages | "
-        f"model={metadata.get('model_name')} | calibrated_threshold={calibrated_threshold:.4f} | "
-        f"runtime_threshold={runtime_threshold:.4f}"
+        f"model={metadata.get('model_name')} | block_thr={calibrated_threshold:.4f} | "
+        f"warn_thr={warn_threshold:.4f} | runtime_threshold={runtime_threshold:.4f}"
     )
     print(f"Live model metrics: {json.dumps(live_metrics)} | latency={live_latency_ms:.4f}ms")
 
@@ -377,12 +400,34 @@ def main() -> None:
     ) and live_metrics["confusion_matrix"] == stored.get("confusion_matrix")
     print("Recorded training report matches:", report_matches)
 
+    if metadata.get("cv_5fold_summary"):
+        cv = metadata["cv_5fold_summary"]
+        print(
+            f"5-fold CV summary: AUC={cv['roc_auc_mean']:.4f}±{cv['roc_auc_std']:.4f} | "
+            f"PR={cv['pr_auc_mean']:.4f}±{cv['pr_auc_std']:.4f} | "
+            f"Brier={cv['brier_mean']:.4f}±{cv['brier_std']:.4f}"
+        )
+
+    if metadata.get("subtype_classifier", {}).get("enabled"):
+        sc = metadata["subtype_classifier"]
+        print(
+            f"Subtype classifier ({len(sc['classes'])} classes): "
+            f"Acc={sc['accuracy']:.4f} | MacroF1={sc['macro_f1']:.4f} | WeightedF1={sc['weighted_f1']:.4f}"
+        )
+
     print("\nHeld-out metrics by dataset source:")
     for src, sm in by_source.items():
         print(
             f"  {src:<10} (n={sm['count']:>5}, safe={sm['safe_count']:>4}, aggr={sm['aggressive_count']:>5}) "
             f"| Acc={sm['accuracy']:.4f} | Prec={sm['precision']:.4f} | Rec={sm['recall']:.4f} "
-            f"| F1={sm['f1']:.4f} | AUC={sm['roc_auc']:.4f} | FPR={sm['false_positive_rate']:.4f}"
+            f"| F1={sm['f1']:.4f} | AUC={sm['roc_auc']:.4f} | ECE={sm['ece']:.4f} | FPR={sm['false_positive_rate']:.4f}"
+        )
+
+    print("\nHeld-out metrics by message length:")
+    for bname, lm in by_length.items():
+        print(
+            f"  {bname:<13} (n={lm['count']:>5}, safe={lm['safe_count']:>4}, aggr={lm['aggressive_count']:>5}) "
+            f"| Rec={lm['recall']:.4f} | FPR={lm['false_positive_rate']:.4f} | F1={lm['f1']:.4f}"
         )
 
     benchmark_path = MODEL_DIR / "benchmark_results.json"
@@ -470,7 +515,7 @@ def main() -> None:
         "ml": "Stage2:ml",
     }
     for case_id, category, text, expected_block, expected_stage in TEST_SUITE:
-        result = predict_aggression(text, threshold=runtime_threshold)
+        result = predict_aggression(text, threshold=runtime_threshold, warn_threshold=warn_threshold)
         cleaned = preprocess_for_ml(text)
         prob = float(aggressive_probabilities(live_model, live_vectorizer.transform([cleaned]))[0])
         actual_stage = result.get("method", "unknown")
@@ -483,7 +528,8 @@ def main() -> None:
         status = "PASS" if passed else "FAIL"
         print(
             f"  [{status}] ({category:<15}) {case_id:<24} | exp={'block' if expected_block else 'allow':<5}/{exp_stage_label:<15} "
-            f"| got={'block' if result['blocked'] else 'allow':<5}/{stage_label:<15} | cat={result.get('category', '-'):<13} | ml_prob={prob:.4f}"
+            f"| got={result.get('action','-'):<5}/{stage_label:<15} | sev={result.get('severity','-'):<8} "
+            f"| cat={result.get('category', '-'):<18} | p={prob:.4f}"
         )
     print(
         f"Routing summary: Stage1:keyword={stage_counts['keyword']}, "
