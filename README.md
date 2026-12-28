@@ -16,7 +16,7 @@ CyberGuard AI is an industry-grade real-time private messaging platform with an 
 6. [Prerequisites](#prerequisites)
 7. [Installation](#installation)
 8. [Database Setup (XAMPP + phpMyAdmin)](#database-setup-xampp--phpmyadmin)
-9. [ML Model Training](#ml-model-training)
+9. [ML Model Training & Real-Time Pipeline](#ml-model-training--real-time-pipeline)
 10. [Running the Application](#running-the-application)
 11. [Configuration](#configuration)
 12. [API Reference](#api-reference)
@@ -29,12 +29,15 @@ CyberGuard AI is an industry-grade real-time private messaging platform with an 
 
 ## Project Overview
 
-CyberGuard AI detects and blocks aggressive or harmful messages in real time using a trained ML classifier (TF-IDF + Logistic Regression). When a message is flagged as aggressive, it is **not delivered** to the recipient — the sender receives an AI Safety Alert, a violation is recorded, and the event is logged for safety auditing.
+CyberGuard AI detects and blocks aggressive or harmful messages in real time using a **hybrid multi-stage detection pipeline** (`detection_engine.py`) backed by a calibrated scikit-learn ensemble (`SoftVote(LRu+CalLR+SVC)`) and a secondary 11-class subtype classifier. When a message is flagged as aggressive, it is **not delivered** to the recipient — the sender receives an AI Safety Alert with `category`, `severity`, and a human-readable `explanation`, a violation is recorded, and the event is logged for safety auditing.
 
-The ML model uses **contextual classification** — not simple keyword matching. For example:
+The pipeline balances strict safety on unambiguous threats with **contextual classification** on ambiguous wording. For example:
 
-- "That concert was fucking incredible" → **SAFE** (profanity in positive context)
-- "You are a fucking waste of oxygen" → **AGGRESSIVE** (directed attack)
+- `"That concert was fucking incredible"` → **ALLOW** (profanity in positive context)
+- `"Dont kill yourself working late tonight"` → **ALLOW** (safe idiom)
+- `"he told me fuck you"` → **WARN** (framed reported speech — not hard-blocked)
+- `"You are a fucking waste of oxygen"` / `"unalive yourself"` → **BLOCK** (`CRITICAL` / `SEVERE_THREAT`)
+- `"kill"` followed by `"yourself"` → **BLOCK** (`context` / split-message evasion)
 
 ---
 
@@ -61,10 +64,12 @@ The ML model uses **contextual classification** — not simple keyword matching.
 - Online/offline presence with real-time updates
 
 ### AI Safety
-- Real-time ML aggression detection on every outgoing message
-- TF-IDF word + character n-gram features
-- Logistic Regression classifier with class balancing
-- Configurable detection threshold (default 0.65)
+- Real-time **multi-stage aggression detection** (~6.4 ms/msg on CPU) on every outgoing message
+- Shared normalization (`text_preprocessing.py`) handling HTML entities, zero-width chars, combining diacritics, Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`), leetspeak (`s t 0 p 1 d`, `@$$hole`), and high-signal emojis
+- Runtime hardening for coded/algospeak self-harm (`unalive yourself`, `infinite nap`, `uninstall life`), partial-space evasion, hostile emoji combos, and severe Hinglish/Tenglish slurs
+- **Multi-turn conversation context** (thread-safe in-memory ring buffer in `app.py`) catching split-message smuggling (`"kill"` → `"yourself"`) and post-block escalation (`"do it"`, `"cry about it"`)
+- Calibrated `SoftVote(LRu+CalLR+SVC)` ensemble on compact `float32` word + char TF-IDF features (`block_threshold=0.860`, `warn_threshold=0.705`, `ECE=0.0162`)
+- **3-tier moderation output (`ALLOW / WARN / BLOCK`)**, severity levels (`NONE / LOW / MEDIUM / HIGH / CRITICAL`), human-readable `explanation`, and an 11-class subtype classifier (`model/category_model.pkl`) run only on warned/blocked messages
 - AI Safety Alert modal with confidence, category, and reason
 - Violation tracking with risk levels (LOW → MEDIUM → HIGH → CRITICAL)
 - Blocked message storage for safety auditing
@@ -90,23 +95,32 @@ Flask Application
   ├── Flask Routes (REST API + page rendering)
   ├── Flask-SocketIO (real-time events)
   ├── Authentication / Sessions
-  ├── Chat Logic
-  ├── ML Detection Engine (detection_engine.py)
+  ├── Chat Logic + In-Memory Context Buffer (last 4 turns/pair)
+  ├── Detection Engine (detection_engine.py + text_preprocessing.py)
   └── MySQL Database (via XAMPP)
 ```
 
-**ML Pipeline:**
+**Real-Time Detection Pipeline:**
 
 ```
-Message → Text Preprocessing → TF-IDF Vectorizer → ML Model → Probability
-                                                                    │
-                                                         ┌──────────┴──────────┐
-                                                         ▼                     ▼
-                                                       SAFE                AGGRESSIVE
-                                                         │                     │
-                                                    Deliver              Block + Warn
-                                                                         + Violation
-                                                                         + Store
+Message + Recent Sender Context
+  │
+  ▼
+Stage 1: Severe Threats, Coded Self-Harm & Stalking  ──► BLOCK (CRITICAL / SEVERE_THREAT)
+  │ (safe-idiom guard for "don't kill yourself working/studying")
+  ▼
+Stage 1.5: Direct Abuse, Hostile Emojis & Multilingual ──► BLOCK (HIGH / DIRECT_ABUSE)
+  │ (reported-speech guard & single-word "the word" exemption)
+  ▼
+Stage 1.75: Multi-Turn Context & Escalation          ──► BLOCK (HIGH/CRITICAL / ESCALATION)
+  │ (split-message smuggling & post-block hostile follow-ups)
+  ▼
+Stage 2: Shared preprocess_for_ml → Compact TF-IDF → SoftVote(LRu+CalLR+SVC)
+  │
+  ├── p < 0.705  ──────────────────────────────► ALLOW (Deliver)
+  ├── 0.705 ≤ p < 0.860  ──────────────────────► WARN  (Allow + Low Severity + Subtype)
+  └── p ≥ 0.860  ──────────────────────────────► BLOCK (Subtype + Severity + Explanation
+                                                        + Violation + Store)
 ```
 
 ---
@@ -120,7 +134,7 @@ Message → Text Preprocessing → TF-IDF Vectorizer → ML Model → Probabilit
 | Real-time | Flask-SocketIO 5.3, Eventlet, Socket.IO 4.8.3 |
 | Database | MySQL (XAMPP), phpMyAdmin |
 | DB Driver | mysql-connector-python, Flask-MySQLdb |
-| ML | scikit-learn, pandas, NumPy, NLTK, TF-IDF |
+| ML | scikit-learn (1.5.1), pandas, NumPy, joblib, TF-IDF, matplotlib |
 | Config | python-dotenv |
 
 ---
@@ -129,23 +143,31 @@ Message → Text Preprocessing → TF-IDF Vectorizer → ML Model → Probabilit
 
 ```
 cyberguard-ai/
-├── app.py                    # Flask application (routes, API, Socket.IO)
+├── app.py                    # Flask application (routes, API, Socket.IO, context buffer)
 ├── config.py                 # Configuration from environment variables
-├── detection_engine.py       # ML inference engine (predict_aggression)
+├── detection_engine.py       # 3-stage + multi-turn detection engine (predict_aggression)
+├── text_preprocessing.py     # Shared text normalization (train/eval/serve)
+├── prepare_dataset.py        # Reproducible clean dataset builder from raw sources
+├── train_model.py            # Training, calibration, CV, benchmarking & subtype head
+├── evaluate_model.py         # Holdout reproducibility, plots & 49-case regression suite
+├── demo_review.py            # Review demo (frozen model SHA-256 + red-team + multi-turn)
 ├── requirements.txt          # Python dependencies
 ├── .env.example              # Environment configuration template
 ├── README.md
 │
-├── train_model.py            # Model training pipeline
-├── evaluate_model.py         # Holdout and qualitative smoke evaluation
-│
 ├── model/
-│   ├── model.pkl             # Trained classifier
-│   ├── vectorizer.pkl        # TF-IDF vectorizer
-│   └── model_metadata.json   # Model evaluation metadata
+│   ├── model.pkl             # Trained SoftVote(LRu+CalLR+SVC) classifier
+│   ├── vectorizer.pkl        # Compact float32 TF-IDF FeatureUnion (135k features)
+│   ├── category_model.pkl    # Secondary 11-class abuse subtype classifier
+│   ├── model_metadata.json   # Split sizes, thresholds, metrics & CV metadata
+│   ├── benchmark_results.json# Multi-model held-out comparison table
+│   ├── benchmark_curves.npz  # Saved ROC/PR test probability curves
+│   ├── plots/                # Generated evaluation PNG charts
+│   └── backups/              # Timestamped backups of previous live models
 │
 ├── datasets/
-│   └── cleaned_dataset.csv   # Labeled training dataset
+│   ├── cleaned_dataset.csv   # Rebuilt clean dataset (68,532 unique rows + source/subtype)
+│   └── dataset_report.json   # Dataset build statistics and class balance report
 │
 ├── logs/
 │   ├── blocked_messages.log
@@ -260,10 +282,11 @@ In phpMyAdmin, confirm the `cyber_aggression` database exists with these tables:
 The project ships with pre-trained, CPU-efficient scikit-learn artifacts in `model/` (~6.4 ms/message end-to-end latency on CPU):
 
 - **Shared preprocessing (`text_preprocessing.py`):** Used identically across dataset prep, training, evaluation, and inference — preserving stopwords, negations, and valid double letters while handling HTML entities, zero-width characters, combining diacritics (`fück`, `k̇i̇l̇l`), Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`, `urself`), spaced/dotted leetspeak (`s t 0 p 1 d`, `s.t.0.p.1.d`, `@$$hole`), and high-signal emojis (`🖕`, `🔪`, `🤡`, `❤️`, `😊`).
-- **3-stage real-time detection (`detection_engine.py`):**
-  1. **Stage 1 (`SEVERE_THREAT`, `CRITICAL`):** Unconditional hard-block for direct & indirect severe threats, self-harm, and stalking/doxxing (with a narrow safe-idiom guard for `"don't kill yourself working/studying/trying"`).
-  2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, text-speak (`u r a l0s3r`), and severe romanized Hinglish/Tenglish slurs — with a reported-speech context guard (`"he told me"`, `"she said"`, `"someone called me"`) and single-word-only `"the word"` exemption so `"the word fuck you"` stays blocked while `"that concert was fucking incredible"` goes to Stage 2.
-  3. **Stage 2 (Calibrated ML):** Compact `float32` TF-IDF (`word 1–2` + `char_wb 3–5`, `min_df=3`, `135k` features) + `SoftVote(LRu+CalLR+SVC)` returning **3-tier `ALLOW / WARN / BLOCK`** decisions (`warn_threshold=0.705`, `block_threshold=0.860`), plus a secondary 11-class subtype classifier (`model/category_model.pkl`, shared vectorizer, run only on warned/blocked messages).
+- **Multi-stage real-time detection (`detection_engine.py`):**
+  1. **Stage 1 (`SEVERE_THREAT`, `CRITICAL`):** Unconditional hard-block for direct, indirect, coded/algospeak (`unalive yourself`, `infinite nap`, `uninstall life`, `toaster bath`), partial-space (`k i ll yourself`), and stalking/doxxing threats (with a narrow safe-idiom guard for `"don't kill yourself working/studying/trying"`).
+  2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, compact evasion (`fu ck yo u`, `f@ck you`, `a55hole`), text-speak (`u r a l0s3r`), hostile emojis (`🖕`, `🔪🩸`, `you are a 🤡`), and severe romanized Hinglish/Tenglish slurs — with a reported-speech context guard (`"he told me"`, `"she said"`, `"someone called me"`) and single-word-only `"the word"` exemption so `"the word fuck you"` stays blocked while `"that concert was fucking incredible"` goes to Stage 2.
+  3. **Stage 1.75 (`context`, `HIGH`/`CRITICAL`):** Thread-safe per-conversation context check (last 4 turns in `app.py`) catching split-message smuggling (`"kill"` → `"yourself"`, `"fuck"` → `"you"`) and post-block hostile follow-ups (`"do it"`, `"cry about it"`).
+  4. **Stage 2 (Calibrated ML):** Compact `float32` TF-IDF (`word 1–2` + `char_wb 3–5`, `min_df=3`, `135k` features) + `SoftVote(LRu+CalLR+SVC)` returning **3-tier `ALLOW / WARN / BLOCK`** decisions (`warn_threshold=0.705`, `block_threshold=0.860`), severity, human-readable `explanation`, and a secondary 11-class subtype classifier (`model/category_model.pkl`, shared vectorizer, run only on warned/blocked messages).
 
 ### Rebuild Dataset
 
@@ -281,10 +304,11 @@ python train_model.py --dataset1-weight 2.0 --short-msg-weight 1.5
 
 Benchmarks 7 classifiers with domain + short-message weighting, Platt calibration (`ECE=0.0162`), optional 5-fold Stratified CV, per-source and message-length slices, and trains `model/category_model.pkl`. Previous live artifacts are automatically backed up to a timestamped `model/backups/` folder. Pass `--no-export` to benchmark without overwriting `model/`.
 
-### Evaluate & Verify
+### Evaluate & Review Demo
 
 ```bash
-python evaluate_model.py
+python evaluate_model.py   # Holdout reproducibility + plots + 49-case regression suite
+python demo_review.py      # Review demo: frozen model SHA-256 + red-team + multi-turn (46/46)
 ```
 
 Verifies exact holdout reproducibility (`Recorded training report matches: True`), prints per-source, length-slice, and multi-model benchmark tables, regenerates charts in `model/plots/`, and runs the 49-case 3-stage + red-team regression suite.
@@ -436,9 +460,9 @@ All settings are in `.env` (copy from `.env.example`):
 - The Flask server must be running with `python app.py`
 
 ### Model Not Loading
-- Ensure `model/model.pkl` and `model/vectorizer.pkl` exist
-- If missing, run `venv/Scripts/python.exe train_model.py --promote-if-better` to train and install a candidate that meets the safety gate
-- The app reads the validated model threshold from metadata unless `AGGRESSION_THRESHOLD` is explicitly set in `.env`
+- Ensure `model/model.pkl` and `model/vectorizer.pkl` exist (and optional `model/category_model.pkl` for subtype tagging)
+- If missing, run `python train_model.py --dataset1-weight 2.0 --short-msg-weight 1.5` (automatically backs up any existing artifacts to `model/backups/`)
+- The app reads the validated thresholds from `model/model_metadata.json` unless `AGGRESSION_THRESHOLD` / `WARN_THRESHOLD` are explicitly set in `.env`
 
 ### Eventlet Installation Issues (Windows)
 ```bash
