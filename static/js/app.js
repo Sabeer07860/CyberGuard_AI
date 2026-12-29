@@ -18,6 +18,10 @@ const CyberGuardApp = (function () {
         try {
             const opts = Object.assign({}, options || {});
             const headers = Object.assign({}, opts.headers || {});
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            if (csrfMeta && csrfMeta.content) {
+                headers['X-CSRF-Token'] = csrfMeta.content;
+            }
 
             if (opts.body && !headers['Content-Type']) {
                 headers['Content-Type'] = 'application/json';

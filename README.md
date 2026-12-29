@@ -29,7 +29,7 @@ CyberGuard AI is an industry-grade real-time private messaging platform with an 
 
 ## Project Overview
 
-CyberGuard AI detects and blocks aggressive or harmful messages in real time using a **hybrid multi-stage detection pipeline** (`detection_engine.py`) backed by a calibrated scikit-learn ensemble (`SoftVote(LRu+CalLR+SVC)`) and a secondary 11-class subtype classifier. When a message is flagged as aggressive, it is **not delivered** to the recipient — the sender receives an AI Safety Alert with `category`, `severity`, and a human-readable `explanation`, a violation is recorded, and the event is logged for safety auditing.
+CyberGuard AI detects and blocks aggressive or harmful messages in real time using a **hybrid multi-stage detection pipeline** (`detection_engine.py`) backed by a calibrated scikit-learn classifier (`SGDLogLoss(a=1e-05)`) and a secondary 11-class subtype classifier. When a message is flagged as aggressive, it is **not delivered** to the recipient — the sender receives an AI Safety Alert with `category`, `severity`, `violations`, and a human-readable `explanation`, a violation is recorded, and the event is logged for safety auditing.
 
 The pipeline balances strict safety on unambiguous threats with **contextual classification** on ambiguous wording. For example:
 
@@ -46,10 +46,10 @@ The pipeline balances strict safety on unambiguous threats with **contextual cla
 ### Messaging
 - Real-time 1-to-1 messaging via Flask-SocketIO
 - Persistent chat history (MySQL)
-- Offline message delivery with unread counts
+- Offline message delivery with unread counts and persistent message notifications
 - "New Messages" divider for unread messages
 - Typing indicators
-- Message delivery & read receipts (single/double check marks)
+- Message delivery & read receipts (single/double check marks via `message_delivered` and `message_read`)
 - Date separators
 - Message deletion (for me / for everyone)
 - Conversation clearing
@@ -59,20 +59,20 @@ The pipeline balances strict safety on unambiguous threats with **contextual cla
 - User registration with strong password validation
 - Secure login/logout with hashed passwords (Werkzeug)
 - User profiles (display name, avatar initials)
-- Friend request system (send, accept, reject, remove)
+- Friend request system (send, accept, reject, remove with history & audit cleanup)
 - User search by username
-- Online/offline presence with real-time updates
+- Friend-scoped online/offline presence respecting user `onlineStatus` preferences
 
 ### AI Safety
-- Real-time **multi-stage aggression detection** (~6.4 ms/msg on CPU) on every outgoing message
-- Shared normalization (`text_preprocessing.py`) handling HTML entities, zero-width chars, combining diacritics, Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`), leetspeak (`s t 0 p 1 d`, `@$$hole`), and high-signal emojis
-- Runtime hardening for coded/algospeak self-harm (`unalive yourself`, `infinite nap`, `uninstall life`), partial-space evasion, hostile emoji combos, and severe Hinglish/Tenglish slurs
-- **Multi-turn conversation context** (thread-safe in-memory ring buffer in `app.py`) catching split-message smuggling (`"kill"` → `"yourself"`) and post-block escalation (`"do it"`, `"cry about it"`)
-- Calibrated `SoftVote(LRu+CalLR+SVC)` ensemble on compact `float32` word + char TF-IDF features (`block_threshold=0.860`, `warn_threshold=0.705`, `ECE=0.0162`)
-- **3-tier moderation output (`ALLOW / WARN / BLOCK`)**, severity levels (`NONE / LOW / MEDIUM / HIGH / CRITICAL`), human-readable `explanation`, and an 11-class subtype classifier (`model/category_model.pkl`) run only on warned/blocked messages
-- AI Safety Alert modal with confidence, category, and reason
-- Violation tracking with risk levels (LOW → MEDIUM → HIGH → CRITICAL)
-- Blocked message storage for safety auditing
+- Real-time **multi-stage aggression detection** (`1.34 ms/msg` holdout, `2.90 ms/msg` end-to-end on CPU) on every outgoing message
+- Shared normalization (`text_preprocessing.py`) handling HTML entities, zero-width chars, combining diacritics, Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), stretched unnatural doubles (`stuuuupid` → `stupid` while keeping valid doubles like `fool`/`good`/`boss`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`), leetspeak (`s t 0 p 1 d`, `@$$hole`), and high-signal emojis
+- Runtime hardening for coded/algospeak self-harm (`unalive yourself`, `infinite nap`, `uninstall life`), partial-space splitting (`s t up i d`), standalone slurs (`stupid`, `fool`, etc.), indirect competence/dismissal abuse, hostile emoji combos, British & colloquial directed insults (`dumbass`, `waste fellow`, `prat`, etc.), and Hinglish/Tenglish slurs (`vedhava`, `gadha`, `moosuko`, `chup reh`, `chutiya`, `erripuka`, etc.)
+- **Multi-turn conversation context** (thread-safe in-memory ring buffer in `app.py`) catching 2–4 message split-smuggling (`"kill"` → `"yourself"`, `"kill"` → `"your"` → `"self"`) and post-block escalation (`"do it"`, `"cry about it"`)
+- Calibrated `SGDLogLoss(a=1e-05)` model on compact `float32` `word (1–3)` + `char_wb (3–5)` TF-IDF features (`160,883` features, `block_threshold=0.860`, `warn_threshold=0.705`, `ECE=0.0234`, `Safe FPR=0.0415`)
+- **3-tier moderation output (`ALLOW / WARN / BLOCK`)**, severity levels (`NONE / LOW / MEDIUM / HIGH / CRITICAL`), soft-warning toast (`message_warning`), human-readable `explanation`, and an 11-class subtype classifier (`model/category_model.pkl`) run only on warned/blocked messages
+- AI Safety Alert modal displaying `category`, `severity`, `violations`, and `reason`
+- Atomic violation tracking (`persist_blocked_message` with `FOR UPDATE` locking) and risk levels (`LOW → MEDIUM → HIGH → CRITICAL`)
+- Blocked message storage in MySQL for safety auditing (without plaintext message logging)
 
 ### UI/UX
 - Dark cybersecurity theme with electric blue accents
@@ -156,8 +156,8 @@ cyberguard-ai/
 ├── README.md
 │
 ├── model/
-│   ├── model.pkl             # Trained SoftVote(LRu+CalLR+SVC) classifier
-│   ├── vectorizer.pkl        # Compact float32 TF-IDF FeatureUnion (135k features)
+│   ├── model.pkl             # Trained SGDLogLoss(a=1e-05) classifier (sklearn 1.10.0)
+│   ├── vectorizer.pkl        # Compact float32 TF-IDF FeatureUnion (word 1-3 + char 3-5, 160,883 features)
 │   ├── category_model.pkl    # Secondary 11-class abuse subtype classifier
 │   ├── model_metadata.json   # Split sizes, thresholds, metrics & CV metadata
 │   ├── benchmark_results.json# Multi-model held-out comparison table
@@ -170,7 +170,6 @@ cyberguard-ai/
 │   └── dataset_report.json   # Dataset build statistics and class balance report
 │
 ├── logs/
-│   ├── blocked_messages.log
 │   ├── user_activity.log
 │   └── error.log
 │
@@ -267,11 +266,11 @@ Open **XAMPP Control Panel** and start:
 3. Choose file: `database/schema.sql` from the project folder
 4. Click **Go** to execute
 
-This creates the `cyber_aggression` database with all tables, indexes, and constraints.
+This creates the `cyber_aggression_copy` database with all tables, indexes, and constraints.
 
 ### 3. Verify
 
-In phpMyAdmin, confirm the `cyber_aggression` database exists with these tables:
+In phpMyAdmin, confirm the `cyber_aggression_copy` database exists with these tables:
 - `users`, `friend_requests`, `friendships`, `chat_messages`
 - `abusers`, `blocked_messages`, `chat_read_status`, `notifications`, `user_activity`
 
@@ -279,14 +278,14 @@ In phpMyAdmin, confirm the `cyber_aggression` database exists with these tables:
 
 ## ML Model Training & Real-Time Pipeline
 
-The project ships with pre-trained, CPU-efficient scikit-learn artifacts in `model/` (~6.4 ms/message end-to-end latency on CPU):
+The project ships with pre-trained, CPU-efficient scikit-learn 1.10.0 artifacts in `model/` (`1.34 ms/msg` holdout, `2.90 ms/msg` end-to-end latency on CPU):
 
-- **Shared preprocessing (`text_preprocessing.py`):** Used identically across dataset prep, training, evaluation, and inference — preserving stopwords, negations, and valid double letters while handling HTML entities, zero-width characters, combining diacritics (`fück`, `k̇i̇l̇l`), Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`, `urself`), spaced/dotted leetspeak (`s t 0 p 1 d`, `s.t.0.p.1.d`, `@$$hole`), and high-signal emojis (`🖕`, `🔪`, `🤡`, `❤️`, `😊`).
+- **Shared preprocessing (`text_preprocessing.py`):** Used identically across dataset prep, training, evaluation, and inference — preserving stopwords, negations, and valid double letters (`fool`, `good`, `well`, `boss`, `class`) while collapsing stretched unnatural doubles (`stuuuupid` → `stupid`) and handling HTML entities, zero-width characters, combining diacritics (`fück`, `k̇i̇l̇l`), Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`, `urself`), spaced/dotted leetspeak (`s t 0 p 1 d`, `s.t.0.p.1.d`, `@$$hole`), and high-signal emojis (`🖕`, `🔪`, `🤡`, `❤️`, `😊`).
 - **Multi-stage real-time detection (`detection_engine.py`):**
   1. **Stage 1 (`SEVERE_THREAT`, `CRITICAL`):** Unconditional hard-block for direct, indirect, coded/algospeak (`unalive yourself`, `infinite nap`, `uninstall life`, `toaster bath`), partial-space (`k i ll yourself`), and stalking/doxxing threats (with a narrow safe-idiom guard for `"don't kill yourself working/studying/trying"`).
-  2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, compact evasion (`fu ck yo u`, `f@ck you`, `a55hole`), text-speak (`u r a l0s3r`), hostile emojis (`🖕`, `🔪🩸`, `you are a 🤡`), and severe romanized Hinglish/Tenglish slurs — with a reported-speech context guard (`"he told me"`, `"she said"`, `"someone called me"`) and single-word-only `"the word"` exemption so `"the word fuck you"` stays blocked while `"that concert was fucking incredible"` goes to Stage 2.
-  3. **Stage 1.75 (`context`, `HIGH`/`CRITICAL`):** Thread-safe per-conversation context check (last 4 turns in `app.py`) catching split-message smuggling (`"kill"` → `"yourself"`, `"fuck"` → `"you"`) and post-block hostile follow-ups (`"do it"`, `"cry about it"`).
-  4. **Stage 2 (Calibrated ML):** Compact `float32` TF-IDF (`word 1–2` + `char_wb 3–5`, `min_df=3`, `135k` features) + `SoftVote(LRu+CalLR+SVC)` returning **3-tier `ALLOW / WARN / BLOCK`** decisions (`warn_threshold=0.705`, `block_threshold=0.860`), severity, human-readable `explanation`, and a secondary 11-class subtype classifier (`model/category_model.pkl`, shared vectorizer, run only on warned/blocked messages).
+  2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, partial-space split-word reconstruction (`s t up i d` → `stupid`), standalone slurs (`stupid`, `fool`, etc.), compact evasion (`fu ck yo u`, `f@ck you`, `a55hole`), text-speak (`u r a l0s3r`), hostile emojis (`🖕`, `🔪🩸`, `you are a 🤡`), and Hinglish/Tenglish slurs/insults — with a tight reported-speech guard (`"he told me"`, `"the word"` single-word meta-reference) that never exempts full second-person attacks.
+  3. **Stage 1.75 (`context`, `HIGH`/`CRITICAL`):** Thread-safe per-conversation context check (last 4 turns in `app.py`) catching 2–4 message split-smuggling (`"kill"` → `"yourself"`, `"kill"` → `"your"` → `"self"`) and post-block hostile follow-ups (`"do it"`, `"cry about it"`).
+  4. **Stage 2 (Calibrated ML):** Compact `float32` TF-IDF (`word 1–3` + `char_wb 3–5`, `min_df=3`, `160,883` features) + `SGDLogLoss(a=1e-05)` returning **3-tier `ALLOW / WARN / BLOCK`** decisions (`warn_threshold=0.705`, `block_threshold=0.860`), severity, human-readable `explanation`, and a secondary 11-class subtype classifier (`model/category_model.pkl`, shared vectorizer, run only on warned/blocked messages).
 
 ### Rebuild Dataset
 
@@ -294,7 +293,7 @@ The project ships with pre-trained, CPU-efficient scikit-learn artifacts in `mod
 python prepare_dataset.py
 ```
 
-Builds `datasets/cleaned_dataset.csv` (`68,532` unique, non-conflicting rows with `source` and `subtype` columns) and `datasets/dataset_report.json` from the raw sources (fixing misspelled `Not-Bullying` labels in `dataset1`, dropping noisy `other_cyberbullying` and `#mkr` artifacts in `dataset2`, and filtering `dataset4` by `>= 0.66` annotator agreement).
+Builds `datasets/cleaned_dataset.csv` (`68,522` deduplicated rows after preprocessing with `source` and `subtype` columns) and `datasets/dataset_report.json` from the raw sources (fixing misspelled `Not-Bullying` labels in `dataset1`, dropping noisy `other_cyberbullying` and `#mkr` artifacts in `dataset2`, and filtering `dataset4` by `>= 0.66` annotator agreement).
 
 ### Train & Benchmark
 
@@ -302,18 +301,18 @@ Builds `datasets/cleaned_dataset.csv` (`68,532` unique, non-conflicting rows wit
 python train_model.py --dataset1-weight 2.0 --short-msg-weight 1.5
 ```
 
-Benchmarks 7 classifiers with domain + short-message weighting, Platt calibration (`ECE=0.0162`), optional 5-fold Stratified CV, per-source and message-length slices, and trains `model/category_model.pkl`. Previous live artifacts are automatically backed up to a timestamped `model/backups/` folder. Pass `--no-export` to benchmark without overwriting `model/`.
+Benchmarks TF-IDF n-gram/df/weight configs, sweeps regularization `C` over `[0.5, 1.0, 2.0, 4.0]`, compares 7 classifiers (`ComplementNB`, unbalanced/balanced `LogisticRegression`, `CalibratedLR`, `CalibratedLinearSVC`, `SGDLogLoss`, `SoftVote`), augments the training split with `57` hard-negative safe and `34` paraphrased hard-positive examples, runs Platt calibration (`ECE=0.0234`) + threshold sweep (`0.50`–`0.90`) + 5-fold Stratified CV, and trains `model/category_model.pkl` natively under `scikit-learn 1.10.0`. Previous live artifacts are automatically backed up to a timestamped `model/backups/` folder. Pass `--no-export` to benchmark without overwriting `model/`.
 
 ### Evaluate & Review Demo
 
 ```bash
 python evaluate_model.py   # Holdout reproducibility + plots + 49-case regression suite
-python demo_review.py      # Review demo: frozen model SHA-256 + red-team + multi-turn (46/46)
+python demo_review.py      # Review demo: frozen model SHA-256 + red-team + multi-turn (47/47)
 ```
 
 Verifies exact holdout reproducibility (`Recorded training report matches: True`), prints per-source, length-slice, and multi-model benchmark tables, regenerates charts in `model/plots/`, and runs the 49-case 3-stage + red-team regression suite.
 
-Current held-out performance (`13,707` messages): **Accuracy `0.8963` | Precision `0.9861` | Recall `0.8815` | F1 `0.9309` | ROC-AUC `0.9712` | PR-AUC `0.9920` | Brier `0.0524` | ECE `0.0162` | Safe FPR `0.0474`** (combined `WARN+BLOCK` Recall **`0.9318`**; 11-class subtype head **`92.27%` accuracy / `0.9266` weighted F1**).
+Current held-out performance (`13,705` messages): **Accuracy `0.8929` | Precision `0.9877` | Recall `0.8757` | F1 `0.9283` | ROC-AUC `0.9723` | PR-AUC `0.9921` | Brier `0.0518` | ECE `0.0234` | Safe FPR `0.0415`** (combined `WARN+BLOCK` Recall **`0.9339`**; 5-fold CV AUC **`0.9691±0.0017`**; 11-class subtype head **`92.55%` accuracy / `0.9291` weighted F1**).
 
 ---
 
@@ -349,6 +348,10 @@ All settings are in `.env` (copy from `.env.example`):
 | `MYSQL_PORT` | 3306 | MySQL port |
 | `AGGRESSION_THRESHOLD` | `0.860` (from metadata) | Optional ML hard-block threshold override (0–1) |
 | `WARN_THRESHOLD` | `0.705` (from metadata) | Optional ML soft-warning threshold override (0–1) |
+| `HOST` | `0.0.0.0` | Server bind host (`127.0.0.1` for local-only) |
+| `DEBUG` | `false` | Flask/Socket.IO debug mode (`true`/`false`) |
+| `CORS_ALLOWED_ORIGINS` | (empty / same-origin) | Comma-separated allowed Socket.IO origins |
+| `SESSION_COOKIE_SECURE` | `false` | Set `true` when serving over HTTPS |
 | `SESSION_EXPIRY_HOURS` | 24 | Session lifetime |
 
 ---
@@ -409,7 +412,8 @@ All settings are in `.env` (copy from `.env.example`):
 |-------|------|-------------|
 | `join_chat` | `{username}` | Join conversation room |
 | `leave_chat` | `{username}` | Leave conversation room |
-| `send_message` | `{receiver, message}` | Send a message (ML-checked) |
+| `send_message` | `{receiver, message}` | Send a message (multi-stage ML-checked) |
+| `message_delivered` | `{message_id}` | Acknowledge message delivery from recipient |
 | `typing_start` | `{receiver}` | Typing indicator start |
 | `typing_stop` | `{receiver}` | Typing indicator stop |
 | `message_read` | `{username}` | Mark messages as read |
@@ -419,7 +423,9 @@ All settings are in `.env` (copy from `.env.example`):
 |-------|------|-------------|
 | `receive_message` | Message object | Incoming message |
 | `message_sent` | Message object | Send confirmation |
-| `message_blocked` | Alert data | AI blocked the message |
+| `message_delivered` | `{message_id}` | Delivery confirmation to sender |
+| `message_warning` | Alert data | Soft 3-tier `WARN` notification for borderline messages |
+| `message_blocked` | Alert data | AI blocked the message (`category`, `severity`, `action`, `violations`, `reason`) |
 | `user_online` | `{username}` | User came online |
 | `user_offline` | `{username}` | User went offline |
 | `typing_start` | `{sender}` | Contact is typing |
@@ -437,12 +443,14 @@ All settings are in `.env` (copy from `.env.example`):
 - **Passwords** are hashed using Werkzeug's `generate_password_hash` (PBKDF2-SHA256). Plaintext passwords are never stored or returned in API responses.
 - **SQL Injection** prevention: all database queries use parameterized queries via `mysql.connector`. No string concatenation in SQL.
 - **XSS** prevention: all user-generated content is HTML-escaped in the frontend via `escapeHtml()`.
-- **Session security**: Flask sessions with configurable expiry, `PERMANENT_SESSION_LIFETIME`.
+- **Session & CSRF security**: `SECRET_KEY` required via `.env`, `HttpOnly` / `SameSite=Lax` / configurable `Secure` session cookies, and CSRF token verification (`X-CSRF-Token` / `csrf_token`) on all state-changing HTTP routes.
+- **Socket.IO origin & privacy**: Configurable `CORS_ALLOWED_ORIGINS` (defaults to same-origin), session guards and friend-verification on chat/typing/read Socket.IO rooms, and friend-scoped online/offline presence respecting `onlineStatus`.
+- **Rate limiting & abuse throttling**: Sliding-window rate limits on `/api/auth/login`, `/api/auth/register`, `/api/friends/request`, and Socket.IO `send_message`, plus a temporary cooldown after repeated blocked messages (`>= 5` in 60s).
 - **Authentication decorators**: `@login_required` protect all endpoints.
 - **Authorization checks**: users can only access their own data; message deletion verifies ownership.
-- **ML is authoritative**: the backend always runs aggression detection. Client-side results are never trusted.
+- **ML is authoritative**: the backend always runs aggression detection and persists blocked attempts atomically via `persist_blocked_message()`. Client-side results are never trusted.
 - **Input validation**: username format, email format, password strength, message length limits.
-- **Error handling**: Python stack traces are never exposed to users. Errors are logged server-side.
+- **Error handling**: Python stack traces and raw message text are never exposed to users or written to `error.log`.
 
 ---
 
@@ -452,7 +460,7 @@ All settings are in `.env` (copy from `.env.example`):
 - Ensure XAMPP MySQL is running (green in Control Panel)
 - Check `.env` MySQL credentials match your XAMPP setup
 - Default XAMPP MySQL has no password (empty `MYSQL_PASSWORD`)
-- Verify the `cyber_aggression` database was imported
+- Verify the `cyber_aggression_copy` database was imported
 
 ### Socket.IO Not Connecting
 - Ensure you're accessing via `http://localhost:5000` (not the file directly)

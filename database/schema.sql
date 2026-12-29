@@ -1,6 +1,6 @@
 -- ============================================================
 -- CyberGuard AI - MySQL Database Schema
--- Database: cyber_aggression
+-- Database: cyber_aggression_copy
 -- Import via phpMyAdmin (XAMPP)
 -- ============================================================
 
@@ -9,9 +9,6 @@ CREATE DATABASE IF NOT EXISTS cyber_aggression_copy
   COLLATE utf8mb4_unicode_ci;
 
 USE cyber_aggression_copy;
-
--- Remove the retired administrator account table when refreshing/upgrading.
-DROP TABLE IF EXISTS admins;
 
 -- ------------------------------------------------------------
 -- USERS

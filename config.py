@@ -26,7 +26,7 @@ def _trained_aggression_threshold():
 class Config:
     """Central configuration loaded from environment variables."""
 
-    SECRET_KEY = os.getenv("SECRET_KEY", "cyberguard-default-secret")
+    SECRET_KEY = os.getenv("SECRET_KEY")
 
     # MySQL / XAMPP
     MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1")
@@ -39,6 +39,16 @@ class Config:
     AGGRESSION_THRESHOLD = float(
         os.getenv("AGGRESSION_THRESHOLD", str(_trained_aggression_threshold()))
     )
+
+    # Bind to the LAN by default for the phone browser workflow; set HOST=127.0.0.1
+    # when the app should only be reachable from this computer.
+    HOST = os.getenv("HOST", "0.0.0.0")
+    DEBUG = os.getenv("DEBUG", "false").strip().lower() in {"1", "true", "yes", "on"}
+    _cors_origins = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
+    CORS_ALLOWED_ORIGINS = [origin.strip() for origin in _cors_origins.split(",") if origin.strip()] or None
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
 
     # Session
     SESSION_EXPIRY_HOURS = int(os.getenv("SESSION_EXPIRY_HOURS", "24"))

@@ -95,6 +95,13 @@ MULTI_TURN_CASES = [
         "context",
     ),
     (
+        "split_3turn_kys",
+        [{"text": "kill", "blocked": False}, {"text": "your", "blocked": False}],
+        "self",
+        True,
+        "context",
+    ),
+    (
         "escalation_do_it",
         [{"text": "jump off a bridge", "blocked": True}],
         "do it",

@@ -101,6 +101,7 @@ _NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
 _SPACED_LETTERS_RE = re.compile(r"(?<!\S)([a-z013457@$!](?:\s+[a-z013457@$!]){2,})(?=\s|$)")
 _COLLAPSE_TO_ONE_RE = re.compile(r"([a-z])\1+")
 _COLLAPSE_TO_TWO_RE = re.compile(r"([a-z])\1{2,}")
+_UNNATURAL_DOUBLE_RE = re.compile(r"([ahijkquvwxy])\1+")
 _CENSORED_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bf[\*\#\.\-\_]+(?:ck|k)\b"), "fuck"),
     (re.compile(r"\bk[\*\#\.\-\_]+l{1,2}\b"), "kill"),
@@ -227,10 +228,12 @@ def preprocess_for_ml(text: str) -> str:
     """Canonical preprocessing used identically for ML training, evaluation, and inference.
 
     Keeps stopwords/negations and preserves valid double letters ("good", "kill",
-    "class", "ass", "well"), collapsing only 3+ repeated consecutive letters.
+    "class", "ass", "well", "fool", "boss"), while collapsing stretched unnatural
+    doubles (e.g., "stuuuupid" -> "stuupid" -> "stupid").
     """
     value = base_normalize(text)
     value = _COLLAPSE_TO_TWO_RE.sub(r"\1\1", value)
+    value = _UNNATURAL_DOUBLE_RE.sub(r"\1", value)
     return apply_variant_map(value)
 
 

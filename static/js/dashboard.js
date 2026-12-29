@@ -125,8 +125,7 @@ const Dashboard = (function () {
         if (!form) return;
 
         form.addEventListener('submit', function () {
-            // Turn this protected history entry into the public home URL before
-            // logout navigates to the login page. Back can then never reopen chat.
+            // Replace the protected history entry before navigating to public home.
             history.replaceState({}, '', '/');
         });
     }

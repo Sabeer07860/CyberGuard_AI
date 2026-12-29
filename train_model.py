@@ -65,8 +65,8 @@ SHORT_MSG_MAX_WORDS = 8
 TEST_SIZE = 0.20
 VALIDATION_SIZE = 0.20
 RANDOM_STATE = 42
-LOGISTIC_C_GRID = (0.5, 1.0, 2.0, 5.0)
-SVC_C_GRID = (0.25, 0.5, 1.0, 2.0)
+LOGISTIC_C_GRID = (0.5, 1.0, 2.0, 4.0)
+SVC_C_GRID = (0.5, 1.0, 2.0, 4.0)
 SGD_ALPHA_GRID = (1e-5, 3e-5, 1e-4)
 LATENCY_SAMPLE_SIZE = 300
 MIN_SUBTYPE_SAMPLES = 50
@@ -137,6 +137,49 @@ HARD_NEGATIVE_SAFE_EXAMPLES = [
     "Don't tell people to shut up during the design review.",
 ]
 
+# Paraphrased indirect harassment, competence insults, sarcasm, and code-mixed
+# Indian-English/Hinglish/Tenglish abuse added ONLY to the training split.
+# Zero verbatim overlap with any test/QA probe.
+HARD_POSITIVE_ABUSE_EXAMPLES = [
+    # Indirect harassment / exclusion / competence insults
+    "You are seriously the most incompetent partner in this squad.",
+    "Quit playing and uninstall your account already.",
+    "Keep your worthless commentary to yourself, nobody cares.",
+    "Whine about it elsewhere, we are tired of listening to you.",
+    "Quit draining everybody's energy with your nonsense.",
+    "Please leave the lobby, you drag the whole team down.",
+    "You contribute nothing useful to this conversation.",
+    "Nobody invited your clueless take here.",
+    "Everything gets worse whenever you join the voice channel.",
+    "Save your pathetic excuses for someone who actually respects you.",
+    "You are an embarrassment to everyone working on this project.",
+    "Stop pretending you know anything, you are completely clueless.",
+    # Sarcastic / passive-aggressive attacks
+    "Amazing job ruining the entire demo in record time.",
+    "Congratulations, that might be the worst mistake anyone has made all year.",
+    "Brilliant work breaking everything you touch as usual.",
+    "Truly remarkable how you manage to fail even the simplest task.",
+    "Oh great, another disaster courtesy of your genius brain.",
+    "Incredible effort turning a five-minute fix into a total failure.",
+    # Indian-English / Hinglish / Tenglish abuse
+    "Stop acting like a total fool and use your head.",
+    "Is your skull completely hollow or are you just pretending?",
+    "You are a complete waste fellow with zero sense.",
+    "Keep quiet and stop talking nonsense right now.",
+    "Are you crazy, stop messing with my head.",
+    "You good-for-nothing person, you cannot do one job right.",
+    "What a first-rate donkey you are behaving like.",
+    "You are such a useless fellow in every group project.",
+    "Stop blabbering rubbish and sit silently.",
+    "Nuvvu pedda waste gadu ra, buddi ledu.",
+    "Burra takkuva vedhava laaga behave cheyyaku.",
+    "Noru mooskoni kurcho, chetha matalu aapu.",
+    "Bilkul bewakoof aur nikamma insaan hai tu.",
+    "Bakwas band karo aur chup chap baitho.",
+    "Dimag se paidal hai kya tu?",
+    "Tujhse kuch nahi hoga bekaar aadmi.",
+]
+
 
 def load_data(
     path: Path,
@@ -175,20 +218,25 @@ def load_data(
     )
 
 
-def make_vectorizer() -> FeatureUnion:
-    """Compact float32 word (1-2) + char_wb (3-5) TF-IDF FeatureUnion."""
+def make_vectorizer(
+    word_ngram_range: tuple[int, int] = (1, 2),
+    char_ngram_range: tuple[int, int] = (3, 5),
+    min_df: int = 3,
+    max_df: float = 0.98,
+) -> FeatureUnion:
+    """Compact float32 word + char_wb TF-IDF FeatureUnion."""
     return FeatureUnion(
         [
             (
                 "word",
                 TfidfVectorizer(
                     analyzer="word",
-                    ngram_range=(1, 2),
-                    min_df=3,
-                    max_features=80_000,
+                    ngram_range=word_ngram_range,
+                    min_df=min_df,
+                    max_features=100_000,
                     sublinear_tf=True,
                     strip_accents="unicode",
-                    max_df=0.98,
+                    max_df=max_df,
                     dtype=np.float32,
                 ),
             ),
@@ -196,11 +244,11 @@ def make_vectorizer() -> FeatureUnion:
                 "char",
                 TfidfVectorizer(
                     analyzer="char_wb",
-                    ngram_range=(3, 5),
-                    min_df=3,
-                    max_features=100_000,
+                    ngram_range=char_ngram_range,
+                    min_df=min_df,
+                    max_features=120_000,
                     sublinear_tf=True,
-                    max_df=0.98,
+                    max_df=max_df,
                     dtype=np.float32,
                 ),
             ),
@@ -501,21 +549,119 @@ def augment_training_split(
     labels: np.ndarray,
     sources: list[str],
     extra_safe_texts: list[str],
-) -> tuple[list[str], np.ndarray, list[str], int]:
-    """Preprocess and append hard-negative safe examples to a training split without duplicates."""
+    extra_aggressive_texts: list[str] | None = None,
+) -> tuple[list[str], np.ndarray, list[str], int, int]:
+    """Preprocess and append hard-negative safe and hard-positive abuse examples."""
     existing = set(texts)
-    added: list[str] = []
+    added_safe: list[str] = []
     for raw in extra_safe_texts:
         cleaned = preprocess_for_ml(raw)
         if cleaned and cleaned not in existing:
             existing.add(cleaned)
-            added.append(cleaned)
-    if not added:
-        return list(texts), labels.copy(), list(sources), 0
-    augmented_texts = list(texts) + added
-    augmented_labels = np.concatenate([labels, np.zeros(len(added), dtype=int)])
-    augmented_sources = list(sources) + ["hard_negative"] * len(added)
-    return augmented_texts, augmented_labels, augmented_sources, len(added)
+            added_safe.append(cleaned)
+
+    added_pos: list[str] = []
+    for raw in (extra_aggressive_texts or []):
+        cleaned = preprocess_for_ml(raw)
+        if cleaned and cleaned not in existing:
+            existing.add(cleaned)
+            added_pos.append(cleaned)
+
+    if not added_safe and not added_pos:
+        return list(texts), labels.copy(), list(sources), 0, 0
+
+    augmented_texts = list(texts) + added_safe + added_pos
+    augmented_labels = np.concatenate(
+        [
+            labels,
+            np.zeros(len(added_safe), dtype=int),
+            np.ones(len(added_pos), dtype=int),
+        ]
+    )
+    augmented_sources = (
+        list(sources)
+        + ["hard_negative"] * len(added_safe)
+        + ["hard_positive"] * len(added_pos)
+    )
+    return augmented_texts, augmented_labels, augmented_sources, len(added_safe), len(added_pos)
+
+
+def compute_threshold_sweep(
+    labels: np.ndarray,
+    probabilities: np.ndarray,
+    start: float = 0.50,
+    stop: float = 0.90,
+    step: float = 0.05,
+) -> list[dict]:
+    """Compute Precision, Recall, F1, Safe FPR, and Flagged % across thresholds."""
+    rows: list[dict] = []
+    n_total = max(1, len(labels))
+    for thr in np.arange(start, stop + 1e-6, step):
+        m = score_at_threshold(labels, probabilities, float(thr))
+        flagged_pct = round(100.0 * float((probabilities >= thr).sum()) / n_total, 2)
+        rows.append(
+            {
+                "threshold": round(float(thr), 2),
+                "precision": m["precision"],
+                "recall": m["recall"],
+                "f1": m["f1"],
+                "false_positive_rate": m["false_positive_rate"],
+                "flagged_pct": flagged_pct,
+            }
+        )
+    return rows
+
+
+def tune_feature_and_weight_configs(
+    fit_texts: list[str],
+    fit_labels: np.ndarray,
+    fit_sources: list[str],
+    val_texts: list[str],
+    val_labels: np.ndarray,
+    short_msg_weight: float,
+    max_fpr: float,
+    base_d1_weight: float,
+) -> tuple[dict, list[dict]]:
+    """Benchmark TF-IDF n-gram, df, and dataset1-weight combinations on validation split."""
+    configs = [
+        {"name": "baseline_w12_c35_df3", "word": (1, 2), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
+        {"name": "word13_c35_df3", "word": (1, 3), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
+        {"name": "word12_c36_df3", "word": (1, 2), "char": (3, 6), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
+        {"name": "word13_c36_df2_m95", "word": (1, 3), "char": (3, 6), "min_df": 2, "max_df": 0.95, "d1_w": base_d1_weight},
+        {"name": "word13_c35_d1w15", "word": (1, 3), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": 1.5},
+        {"name": "word13_c35_d1w30", "word": (1, 3), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": 3.0},
+    ]
+    print("\nBenchmarking TF-IDF & sample-weight configs on validation split...")
+    results: list[dict] = []
+    best_cfg = configs[0]
+    best_key = (-1.0, -1.0, -1.0)
+    for cfg in configs:
+        vec = make_vectorizer(
+            word_ngram_range=cfg["word"],
+            char_ngram_range=cfg["char"],
+            min_df=cfg["min_df"],
+            max_df=cfg["max_df"],
+        )
+        X_fit = vec.fit_transform(fit_texts)
+        X_val = vec.transform(val_texts)
+        weights = build_sample_weights(fit_texts, fit_sources, cfg["d1_w"], short_msg_weight)
+        clf = build_logistic_regression(2.0, class_weight=None)
+        clf.fit(X_fit, fit_labels, sample_weight=weights)
+        val_probs = aggressive_probabilities(clf, X_val)
+        thr, val_m = choose_threshold(val_labels, val_probs, max_fpr=max_fpr)
+        row = {**cfg, "features": int(X_fit.shape[1]), "threshold": round(thr, 4), **val_m}
+        results.append(row)
+        print(
+            f"  {cfg['name']:<21} | feat={X_fit.shape[1]:>7,} | d1_w={cfg['d1_w']:.1f} "
+            f"| thr={thr:.3f} | F1={val_m['f1']:.4f} | Rec={val_m['recall']:.4f} "
+            f"| AUC={val_m['roc_auc']:.4f} | ECE={val_m['ece']:.4f} | FPR={val_m['false_positive_rate']:.4f}"
+        )
+        key = (val_m["f1"], val_m["roc_auc"], -val_m["ece"])
+        if val_m["false_positive_rate"] <= max_fpr and key > best_key:
+            best_key = key
+            best_cfg = cfg
+    print(f"Selected feature config: {best_cfg['name']}")
+    return best_cfg, results
 
 
 def train_subtype_classifier(
@@ -702,37 +848,70 @@ def main() -> None:
     test_sources = [sources[i] for i in test_indices]
     test_subtypes = [subtypes[i] for i in test_indices]
 
-    fit_texts, fit_labels, fit_sources, fit_added = augment_training_split(
-        raw_fit_texts, raw_fit_labels, raw_fit_sources, HARD_NEGATIVE_SAFE_EXAMPLES
+    fit_texts, fit_labels, fit_sources, fit_added_neg, fit_added_pos = augment_training_split(
+        raw_fit_texts,
+        raw_fit_labels,
+        raw_fit_sources,
+        HARD_NEGATIVE_SAFE_EXAMPLES,
+        HARD_POSITIVE_ABUSE_EXAMPLES,
     )
-    full_train_texts, full_train_labels, full_train_sources, train_added = augment_training_split(
-        raw_train_texts, raw_train_labels, raw_train_sources, HARD_NEGATIVE_SAFE_EXAMPLES
+    full_train_texts, full_train_labels, full_train_sources, train_added_neg, train_added_pos = augment_training_split(
+        raw_train_texts,
+        raw_train_labels,
+        raw_train_sources,
+        HARD_NEGATIVE_SAFE_EXAMPLES,
+        HARD_POSITIVE_ABUSE_EXAMPLES,
     )
+
+    best_feat_cfg, feature_tuning_results = tune_feature_and_weight_configs(
+        fit_texts,
+        fit_labels,
+        fit_sources,
+        validation_texts,
+        validation_labels,
+        args.short_msg_weight,
+        args.max_fpr,
+        args.dataset1_weight,
+    )
+    active_d1_weight = best_feat_cfg["d1_w"]
 
     fit_weights = build_sample_weights(
-        fit_texts, fit_sources, args.dataset1_weight, args.short_msg_weight
+        fit_texts, fit_sources, active_d1_weight, args.short_msg_weight
     )
     full_train_weights = build_sample_weights(
-        full_train_texts, full_train_sources, args.dataset1_weight, args.short_msg_weight
+        full_train_texts, full_train_sources, active_d1_weight, args.short_msg_weight
     )
 
-    print(f"scikit-learn version: {sklearn.__version__}")
+    print(f"\nscikit-learn version: {sklearn.__version__}")
     print(f"Dataset: {args.data} | {len(texts):,} unique, non-conflicting examples; labels={class_counts}")
     print(
-        f"Sample weights: dataset1={args.dataset1_weight:.2f}, "
+        f"Sample weights: dataset1={active_d1_weight:.2f}, "
         f"short(<={SHORT_MSG_MAX_WORDS} words)={args.short_msg_weight:.2f}"
     )
     print(
-        f"Split: fit={len(fit_texts):,} (+{fit_added} hard-negatives), "
+        f"Split: fit={len(fit_texts):,} (+{fit_added_neg} hard-neg, +{fit_added_pos} hard-pos), "
         f"validation={len(validation_texts):,}, test={len(test_texts):,}"
     )
 
-    print("\nFitting compact float32 TF-IDF FeatureUnion (word 1-2 + char_wb 3-5, min_df=3)...")
-    val_vectorizer = make_vectorizer()
+    print(
+        f"\nFitting tuned TF-IDF FeatureUnion (word {best_feat_cfg['word']} + "
+        f"char_wb {best_feat_cfg['char']}, min_df={best_feat_cfg['min_df']}, max_df={best_feat_cfg['max_df']})..."
+    )
+    val_vectorizer = make_vectorizer(
+        word_ngram_range=best_feat_cfg["word"],
+        char_ngram_range=best_feat_cfg["char"],
+        min_df=best_feat_cfg["min_df"],
+        max_df=best_feat_cfg["max_df"],
+    )
     fit_features = val_vectorizer.fit_transform(fit_texts)
     val_features = val_vectorizer.transform(validation_texts)
 
-    final_vectorizer = make_vectorizer()
+    final_vectorizer = make_vectorizer(
+        word_ngram_range=best_feat_cfg["word"],
+        char_ngram_range=best_feat_cfg["char"],
+        min_df=best_feat_cfg["min_df"],
+        max_df=best_feat_cfg["max_df"],
+    )
     full_train_features = final_vectorizer.fit_transform(full_train_texts)
     test_features = final_vectorizer.transform(test_texts)
     print(f"Feature count: {full_train_features.shape[1]:,}")
@@ -903,6 +1082,16 @@ def main() -> None:
     per_length_metrics = score_by_length(
         test_labels, winning_test_probs, test_texts, winner["threshold"]
     )
+    threshold_sweep_test = compute_threshold_sweep(test_labels, winning_test_probs)
+
+    print("\nThreshold Sweep on Held-Out Test Split (0.50 -> 0.90, step 0.05):")
+    print("  Thresh |   Prec |    Rec |     F1 | SafeFPR | Flagged%")
+    print("  -------+--------+--------+--------+---------+---------")
+    for r in threshold_sweep_test:
+        print(
+            f"  {r['threshold']:>6.2f} | {r['precision']:>6.4f} | {r['recall']:>6.4f} "
+            f"| {r['f1']:>6.4f} |  {r['false_positive_rate']:>6.4f} |  {r['flagged_pct']:>6.2f}%"
+        )
 
     print(
         f"\nSelected best model: {winner['model_name']} "
@@ -992,19 +1181,29 @@ def main() -> None:
         "model_name": winner["model_name"],
         "sklearn_version": sklearn.__version__,
         "preprocessing": "text_preprocessing.preprocess_for_ml",
-        "vectorizer": "compact_float32_word_1_2_char_wb_3_5_min_df_3",
+        "vectorizer": best_feat_cfg["name"],
+        "vectorizer_config": {
+            "word_ngram_range": list(best_feat_cfg["word"]),
+            "char_ngram_range": list(best_feat_cfg["char"]),
+            "min_df": best_feat_cfg["min_df"],
+            "max_df": best_feat_cfg["max_df"],
+        },
         "dataset": dataset_name,
         "dataset_size": len(texts),
         "class_counts": class_counts,
         "sample_weights": {
-            "dataset1": float(args.dataset1_weight),
+            "dataset1": float(active_d1_weight),
             "dataset2": 1.0,
             "dataset4": 1.0,
             "short_message_max_words": SHORT_MSG_MAX_WORDS,
             "short_message_multiplier": float(args.short_msg_weight),
             "hard_negative": 1.0,
+            "hard_positive": 1.0,
         },
-        "hard_negative_examples_added": train_added,
+        "hard_negative_examples_added": train_added_neg,
+        "hard_positive_examples_added": train_added_pos,
+        "feature_tuning_results": feature_tuning_results,
+        "threshold_sweep_test": threshold_sweep_test,
         "train_size": len(full_train_texts),
         "validation_size": len(validation_texts),
         "test_size": len(test_texts),

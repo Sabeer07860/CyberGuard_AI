@@ -78,6 +78,7 @@ Dashboard — CyberGuard AI
                 <span>Settings</span>
             </a>
             <form action="{{ url_for('logout') }}" method="post" class="sidebar-logout-form">
+            <input type="hidden" name="csrf_token" value="{{ session.get('_csrf_token', '') }}">
             <button type="submit" class="nav-item nav-item--danger" title="Logout">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 <span>Logout</span>
@@ -213,6 +214,7 @@ Dashboard — CyberGuard AI
                 <h2>AI Safety Alert</h2>
             </div>
             <div class="modal-body">
+                <p class="alert-meta" id="alertMeta" style="display:none;font-size:0.85rem;opacity:0.85;margin-bottom:0.5rem;"></p>
                 <p class="alert-reason" id="alertReason">The message was flagged as aggressive or harmful.</p>
             </div>
             <div class="modal-footer">

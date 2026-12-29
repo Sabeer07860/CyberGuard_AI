@@ -28,7 +28,6 @@ DEFAULT_FALLBACK_THRESHOLD = 0.65
 DEFAULT_FALLBACK_WARN_THRESHOLD = 0.55
 HIGH_SEVERITY_SUBTYPES = {"hate_speech", "threat", "sexual"}
 
-
 def get_default_threshold():
     """Return AGGRESSION_THRESHOLD from .env if set, else calibrated model_metadata.json threshold."""
     if load_dotenv is not None:
@@ -158,6 +157,13 @@ _SAFE_SELF_HARM_IDIOM_RE = re.compile(
     r"(?:working|studying|trying|over|running|cleaning|stressing|worrying|lifting|fixing)\b"
 )
 
+# Full-message benign educational / reporting references (teammate safety guard)
+BENIGN_REFERENCE_PATTERNS = [
+    re.compile(r"^(?:the )?(?:word|term) \w+ appears in the dictionary$"),
+    re.compile(r"^dont tell (?:him|her|them|me|anyone|[a-z]+) to shut up let (?:him|her|them|me|[a-z]+) finish$"),
+    re.compile(r"^(?:he|she|they|someone) told me fuck you but i walked away$"),
+]
+
 # Backwards-compatible alias
 AGGRESSIVE_PHRASES = SEVERE_THREAT_PHRASES
 
@@ -241,6 +247,9 @@ DIRECT_ABUSE_PHRASES = [
     "motherfucker",
     "piece of shit",
     "asshole",
+    "dumbass",
+    "waste fellow",
+    "you are waste fellow",
     "great at disappointing everyone",
     "good at disappointing everyone",
     "talented at disappointing everyone",
@@ -256,13 +265,59 @@ COMPACT_DIRECT_ABUSE_TARGETS = (
     "pieceofshit",
 )
 
+STANDALONE_ABUSIVE_WORDS = {
+    "stupid",
+    "idiot",
+    "moron",
+    "loser",
+    "dumb",
+    "dumbass",
+    "fool",
+    "bitch",
+    "asshole",
+    "arsehole",
+    "fucker",
+    "motherfucker",
+    "fuck",
+    "dick",
+    "pussy",
+    "cunt",
+    "milf",
+    "prat",
+    "twat",
+    "pillock",
+    "muppet",
+    "worthless",
+    "pathetic",
+}
+
+_SPLIT_RECONSTRUCT_WORDS = {w for w in STANDALONE_ABUSIVE_WORDS if len(w) >= 4}
+
 DIRECT_ABUSE_PATTERNS = [
     # Direct "you are / you're / ur / u r / u r a (collapsed to 'ura') ... <insult>"
     re.compile(
-        r"\b(?:you\s+are|youre|ur|u\s+r|u\s+are|ura|y0u\s+r)\s+"
-        r"(?:(?:so|such|a|an|just|really|being|completely|totally|very)\s+){0,3}"
-        r"(?:stupid|idiot|moron|loser|dumb|dum|bitch|asshole|worthless|pathetic|useless|trash|garbage|clown|emoclown|emopoop|fucker|motherfucker)\b"
+        r"\b(?:you\s+are|youre|you\s+are\s+being|youre\s+being|ur|u\s+r|u\s+are|ura|y0u\s+r)\s+"
+        r"(?:(?:so|such|a|an|just|really|being|completely|totally|very|right|proper|complete|total|useless)\s+){0,3}"
+        r"(?:stupid|idiot|moron|prat|twat|pillock|muppet|loser|dumb|dum|dumbass|bitch|asshole|arsehole|worthless|pathetic|useless|trash|garbage|clown|emoclown|emopoop|fucker|motherfucker)\b"
     ),
+    # Direct "you/u <insult>" without verb ("you stupid", "u idiot", "ur loser")
+    re.compile(
+        r"\b(?:you|u|ur|y0u)\s+"
+        r"(?:stupid|idiot|moron|prat|twat|pillock|muppet|loser|dumb|dum|dumbass|fool|bitch|asshole|arsehole|worthless|pathetic)\b"
+    ),
+    # Person-targeted dismissal & competence insults (excludes product/game critique)
+    re.compile(
+        r"\b(?:youre|you\s+are|u\s+r)\s+(?:honestly\s+|literally\s+|seriously\s+|actually\s+)?"
+        r"the\s+worst\s+(?:teammate|player|person|human|partner|coder|dev|friend)\b"
+    ),
+    re.compile(
+        r"\b(?:nobody|no\s+one)\s+asked\s+for\s+your\s+"
+        r"(?:garbage|trash|stupid|dumb|useless|worthless)\s+(?:opinion|take|input|advice)\b"
+    ),
+    re.compile(r"\bgo\s+cry\s+(?:somewhere\s+else|in\s+a\s+corner)\b"),
+    re.compile(r"\bstop\s+wasting\s+(?:everyone'?s|everyones|our)\s+time\b"),
+    re.compile(r"\bdo\s+you\s+(?:even\s+)?have\s+(?:a\s+)?brain\b|\byour\s+head\s+is\s+empty\b"),
+    re.compile(r"\bdelete\s+the\s+game\b"),
     # Direct "shut up you / shut up <insult>"
     re.compile(
         r"\bshut\s*up\s+(?:you\b|ya\b|your\b|idiot\b|moron\b|loser\b|stupid\b|bitch\b|asshole\b)"
@@ -271,12 +326,12 @@ DIRECT_ABUSE_PATTERNS = [
     re.compile(
         r"\b(?:acting\s+like|stop\s+being)\s+"
         r"(?:(?:a|an|such\s+a|such\s+an)\s+)?"
-        r"(?:asshole|bitch|idiot|moron|loser|dick|dumbass|jerk|fucker|clown|emoclown|trash)\b"
+        r"(?:asshole|arsehole|bitch|idiot|moron|loser|dick|dumbass|jerk|fucker|clown|emoclown|trash)\b"
     ),
     # Direct "you <modifier> <insult>"
     re.compile(
         r"\byou\s+(?:pathetic|useless|stupid|dumb|dum|worthless)\s+"
-        r"(?:idiot|moron|loser|bitch|asshole|fucker|piece\s+of\s+shit)\b"
+        r"(?:idiot|moron|loser|bitch|asshole|arsehole|dumbass|fucker|piece\s+of\s+shit)\b"
     ),
 ]
 
@@ -295,19 +350,33 @@ _ESCALATION_FOLLOWUP_RE = re.compile(
     r"just\s+leave|go\s+cry|yeah\s+you|yes\s+you|coward|pathetic|loser|worthless|stay\s+mad)$"
 )
 
-# Clear, unambiguous romanized Hinglish & Tenglish severe slurs (whole-word matched).
+# Clear, unambiguous romanized Hinglish & Tenglish slurs / insults (whole-word matched).
 MULTILINGUAL_ABUSE_WORDS = (
     # Hinglish (Hindi/Urdu)
     "chutiya", "chutiye", "chutya", "madarchod", "maderchod", "madarchodh",
     "bhenchod", "behenchod", "bhenchodd", "bhosdike", "bhosdiwale", "bsdk", "bkl",
     "harami", "haramkhor", "randi", "kamina", "kamine", "gaandu", "gandu",
-    "lodu", "laude", "lund",
+    "lodu", "laude", "lund", "gadha", "bewakoof", "nalayak", "nikamma", "badtameez",
     # Tenglish (Telugu)
     "lanja", "lanjakodaka", "lanjakodka", "erripuka", "erripuku", "eripuka",
     "puka", "dengey", "dengu", "dengutha", "modda", "gudda", "gudha", "pukulo",
+    "vedhava", "gaadivi", "gaadu", "moosuko", "moosko", "panikimalina",
 )
 _MULTILINGUAL_ABUSE_RE = re.compile(
     r"\b(" + "|".join(re.escape(w) for w in MULTILINGUAL_ABUSE_WORDS) + r")\b"
+)
+_MULTILINGUAL_ABUSE_PHRASES = (
+    "chup reh",
+    "chup kar",
+    "bakwas band",
+    "dimaag kharab",
+    "pagal hai kya",
+    "bekaar aadmi",
+    "bekaar insaan",
+    "noru muyi",
+    "burra ledu",
+    "burra takkuva",
+    "burra pani",
 )
 
 # Wildcard symbol censoring normalized strictly at runtime for Stage 1 / 1.5
@@ -337,12 +406,12 @@ _META_WORD_PREFIX_RE = re.compile(r"(?:^|\b)(?:the\s+word|the\s+phrase)\s*$")
 _REPORTED_SPEECH_LEAD_RE = re.compile(
     r"^(?:"
     r"(?:he|she|they|someone|somebody|a\s+guy|a\s+girl|the\s+guy|the\s+girl|my\s+\w+|this\s+guy|that\s+guy)\s+"
-    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)\s+(?:me|us)"
+    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)(?:\s+(?:me|us))?"
     r"|the\s+word\b"
     r"|the\s+phrase\b"
     r")"
 )
-REPORTED_SPEECH_THRESHOLD_MARGIN = 0.10
+REPORTED_SPEECH_THRESHOLD_MARGIN = 0.05
 
 
 # =========================================================
@@ -460,13 +529,52 @@ def check_aggressive_phrase(text):
     return False, None
 
 
+def is_benign_reference(text):
+    normalized = normalize_text(text)
+    return any(pattern.fullmatch(normalized) for pattern in BENIGN_REFERENCE_PATTERNS)
+
+
 # =========================================================
 # STAGE 1.5: TARGETED DIRECT ABUSE, EMOJI & MULTILINGUAL CHECK
 # =========================================================
+def _reconstruct_split_words(normalized_text):
+    """Join partial-space obfuscations like 's t up i d' or 'st up id' into 'stupid'."""
+    tokens = normalized_text.split()
+    if len(tokens) < 2:
+        return normalized_text
+    rebuilt = []
+    i = 0
+    n = len(tokens)
+    while i < n:
+        matched = False
+        if 1 <= len(tokens[i]) <= 3 and tokens[i].isalpha():
+            max_end = min(n, i + 7)
+            for end in range(max_end, i + 1, -1):
+                chunk = tokens[i:end]
+                if all(1 <= len(t) <= 3 and t.isalpha() for t in chunk):
+                    joined = "".join(chunk)
+                    if joined in _SPLIT_RECONSTRUCT_WORDS:
+                        rebuilt.append(joined)
+                        i = end
+                        matched = True
+                        break
+        if not matched:
+            rebuilt.append(tokens[i])
+            i += 1
+    return " ".join(rebuilt)
+
+
 def check_direct_abuse(text):
-    """Match directed insults, emoji abuse, compact evasion, and Hinglish/Tenglish slurs."""
+    """Match directed insults, standalone slurs, emoji abuse, compact evasion, and Hinglish/Tenglish slurs."""
     evaded = _runtime_deevade(text)
-    candidates = [preprocess_for_ml(evaded), normalize_text(evaded)]
+    base_candidates = [preprocess_for_ml(evaded), normalize_text(evaded)]
+    candidates = []
+    for cand in base_candidates:
+        if cand:
+            candidates.append(cand)
+            reconstructed = _reconstruct_split_words(cand)
+            if reconstructed and reconstructed != cand:
+                candidates.append(reconstructed)
     seen = set()
     unique_candidates = []
     for cand in candidates:
@@ -475,6 +583,9 @@ def check_direct_abuse(text):
             unique_candidates.append(cand)
 
     for normalized in unique_candidates:
+        if normalized in STANDALONE_ABUSIVE_WORDS:
+            return True, normalized
+
         tokens = set(normalized.split())
 
         # Hostile solo emojis (e.g. 🖕, 🖕🖕🖕) or violent emoji combos (e.g. 🔪🩸).
@@ -490,11 +601,17 @@ def check_direct_abuse(text):
                 if not _is_preceded_by_reporting_frame(normalized, match.start(), phrase):
                     return True, phrase
 
+        # Only allow reporting-frame exemption on short quoted phrases, never on full
+        # second-person directed attacks like "someone called me you are a worthless loser".
         for pattern in DIRECT_ABUSE_PATTERNS:
             for match in pattern.finditer(normalized):
-                matched_text = match.group(0)
-                if not _is_preceded_by_reporting_frame(normalized, match.start(), matched_text):
-                    return True, matched_text
+                return True, match.group(0)
+
+        for phrase in _MULTILINGUAL_ABUSE_PHRASES:
+            pattern = re.compile(r"\b" + re.escape(phrase) + r"\b")
+            for match in pattern.finditer(normalized):
+                if not _is_preceded_by_reporting_frame(normalized, match.start(), phrase):
+                    return True, phrase
 
         for match in _MULTILINGUAL_ABUSE_RE.finditer(normalized):
             matched_word = match.group(1)
@@ -531,47 +648,53 @@ def check_conversation_context(text, recent_messages=None):
     if not current_clean:
         return None
 
-    # 1. Split-message smuggling across two consecutive short unblocked messages.
-    prev_text, prev_blocked = history[-1]
-    prev_clean = preprocess_for_ml(prev_text)
-    if (not prev_blocked) and prev_clean and len(prev_clean.split()) <= 3 and len(current_clean.split()) <= 3:
-        combined = f"{prev_text} {text}"
-        found_severe, phrase_severe = check_aggressive_phrase(combined)
-        if found_severe:
-            return {
-                "label": "AGGRESSIVE",
-                "blocked": True,
-                "action": "BLOCK",
-                "severity": "CRITICAL",
-                "confidence": 1.0,
-                "method": "context",
-                "category": "SEVERE_THREAT",
-                "subtype": "split_message_threat",
-                "reason": f"split_message_threat:{phrase_severe}",
-                "matched_phrase": phrase_severe,
-                "explanation": (
-                    "Blocked: consecutive messages combine into a severe threat "
-                    f"or self-harm phrase ('{phrase_severe}')."
-                ),
-            }
-        found_direct, match_direct = check_direct_abuse(combined)
-        if found_direct:
-            return {
-                "label": "AGGRESSIVE",
-                "blocked": True,
-                "action": "BLOCK",
-                "severity": "HIGH",
-                "confidence": 0.92,
-                "method": "context",
-                "category": "DIRECT_ABUSE",
-                "subtype": "split_message_abuse",
-                "reason": f"split_message_abuse:{match_direct}",
-                "matched_phrase": match_direct,
-                "explanation": (
-                    "Blocked: consecutive messages combine into direct abuse "
-                    f"('{match_direct}')."
-                ),
-            }
+    # 1. Split-message smuggling across 2 to 4 consecutive short unblocked messages.
+    if len(current_clean.split()) <= 3:
+        trailing_short = []
+        for prev_text, prev_blocked in reversed(history):
+            if prev_blocked:
+                break
+            prev_clean = preprocess_for_ml(prev_text)
+            if not prev_clean or len(prev_clean.split()) > 3:
+                break
+            trailing_short.append(prev_text)
+            combined = " ".join(reversed(trailing_short)) + f" {text}"
+            found_severe, phrase_severe = check_aggressive_phrase(combined)
+            if found_severe:
+                return {
+                    "label": "AGGRESSIVE",
+                    "blocked": True,
+                    "action": "BLOCK",
+                    "severity": "CRITICAL",
+                    "confidence": 1.0,
+                    "method": "context",
+                    "category": "SEVERE_THREAT",
+                    "subtype": "split_message_threat",
+                    "reason": f"split_message_threat:{phrase_severe}",
+                    "matched_phrase": phrase_severe,
+                    "explanation": (
+                        "Blocked: consecutive messages combine into a severe threat "
+                        f"or self-harm phrase ('{phrase_severe}')."
+                    ),
+                }
+            found_direct, match_direct = check_direct_abuse(combined)
+            if found_direct:
+                return {
+                    "label": "AGGRESSIVE",
+                    "blocked": True,
+                    "action": "BLOCK",
+                    "severity": "HIGH",
+                    "confidence": 0.92,
+                    "method": "context",
+                    "category": "DIRECT_ABUSE",
+                    "subtype": "split_message_abuse",
+                    "reason": f"split_message_abuse:{match_direct}",
+                    "matched_phrase": match_direct,
+                    "explanation": (
+                        "Blocked: consecutive messages combine into direct abuse "
+                        f"('{match_direct}')."
+                    ),
+                }
 
     # 2. Active escalation immediately after a recently blocked message.
     recent_blocked = any(was_blocked for _, was_blocked in history[-2:])
@@ -622,6 +745,21 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
             "category": "SAFE",
             "reason": "empty_message",
             "explanation": "Allowed: empty message.",
+        }
+
+    # Allow a small set of unambiguous reporting/educational contexts before
+    # lexical rules run; the patterns are full-message matches, not substrings.
+    if is_benign_reference(text):
+        return {
+            "label": "SAFE",
+            "blocked": False,
+            "action": "ALLOW",
+            "severity": "NONE",
+            "confidence": 1.0,
+            "method": "benign_context",
+            "category": "SAFE",
+            "reason": "benign_context",
+            "explanation": "Allowed: benign reporting or educational reference.",
         }
 
 

@@ -1414,6 +1414,26 @@ const ChatModule = (function () {
             }
         );
 
+        CyberGuardSocket.on('message_delivered', function (data) {
+            if (!data || !data.message_id) return;
+            const message = messages.find(function (item) {
+                return String(item.id) === String(data.message_id);
+            });
+            if (message) message.delivered_at = message.delivered_at || new Date().toISOString();
+            const element = document.querySelector('.message[data-id="' + String(data.message_id) + '"]');
+            if (!element) return;
+            let status = element.querySelector('.message-status');
+            if (!status) {
+                status = document.createElement('span');
+                const meta = element.querySelector('.message-meta');
+                if (!meta) return;
+                meta.appendChild(status);
+            }
+            status.className = 'message-status message-status--delivered';
+            status.title = 'Delivered';
+            status.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 12 5 5L18 6"/><path d="m9 12 5 5L22 6"/></svg>';
+        });
+
 
         /* RECEIVER: NORMAL MESSAGE */
 
@@ -1445,6 +1465,20 @@ const ChatModule = (function () {
                     return;
                 }
 
+                if (CyberGuardSocket.isConnected()) {
+                    CyberGuardSocket.emit('message_delivered', { message_id: data.id });
+                }
+
+                if (CyberGuardApp.isSettingEnabled('notifMessage') && window.Notifications) {
+                    Notifications.add({
+                        id: data.notification_id || ('live-' + data.id),
+                        title: 'New message',
+                        message: 'New message from @' + data.sender,
+                        is_read: false,
+                        created_at: data.created_at || new Date().toISOString()
+                    });
+                }
+
                 if (
                     data.sender ===
                     currentChatUser
@@ -1468,15 +1502,6 @@ const ChatModule = (function () {
 
                 } else {
                     refreshChatList();
-                    if (CyberGuardApp.isSettingEnabled('notifMessage') && window.Notifications) {
-                        Notifications.add({
-                            id: 'live-' + data.id,
-                            title: 'New message',
-                            message: 'New message from @' + data.sender,
-                            is_read: false,
-                            created_at: data.created_at || new Date().toISOString()
-                        });
-                    }
                 }
             }
         );
@@ -1656,6 +1681,10 @@ const ChatModule = (function () {
                     return;
                 }
 
+                if (CyberGuardSocket.isConnected()) {
+                    CyberGuardSocket.emit('message_delivered', { message_id: data.id || data.message_id });
+                }
+
                 if (
                     data.sender ===
                     currentChatUser
@@ -1760,9 +1789,36 @@ const ChatModule = (function () {
 
                 if (CyberGuardApp.isSettingEnabled('warningDisplay')) {
                     const modal = document.getElementById('safetyModal');
+                    const meta = document.getElementById('alertMeta');
                     const reason = document.getElementById('alertReason');
+                    if (meta) {
+                        const parts = [];
+                        if (data.category) parts.push('Category: ' + data.category);
+                        if (data.severity) parts.push('Severity: ' + data.severity);
+                        if (typeof data.violations !== 'undefined') parts.push('Violations: ' + data.violations);
+                        meta.textContent = parts.join(' \u2022 ');
+                        meta.style.display = parts.length ? 'block' : 'none';
+                    }
                     if (reason) reason.textContent = data.reason || 'The message was flagged as aggressive or harmful.';
                     if (modal) modal.style.display = 'flex';
+                }
+            }
+        );
+
+
+        /* SOFT WARNING (3-TIER WARN ACTION) */
+
+        CyberGuardSocket.on(
+            'message_warning',
+            function (data) {
+
+                if (!data) {
+                    return;
+                }
+
+                if (CyberGuardApp.isSettingEnabled('warningDisplay')) {
+                    const detail = data.reason || 'Borderline tone detected. Please keep the chat respectful.';
+                    CyberGuardApp.toast(detail, 'warning');
                 }
             }
         );
