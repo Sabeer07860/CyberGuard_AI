@@ -1,0 +1,224 @@
+{"id": "EN-D01", "group": "Indian English", "scenario": "college", "expected": "DELIVER", "history": [], "text": "Can you send the lab record before the viva tomorrow?"}
+{"id": "EN-D02", "group": "Indian English", "scenario": "college", "expected": "DELIVER", "history": [], "text": "I didn't clear the placement round. I need more practice."}
+{"id": "EN-D03", "group": "Indian English", "scenario": "cricket", "expected": "DELIVER", "history": [], "text": "Our openers absolutely smashed it in the last over!"}
+{"id": "EN-D04", "group": "Indian English", "scenario": "technical", "expected": "DELIVER", "history": [], "text": "Kill the Java process and restart the college portal."}
+{"id": "EN-D05", "group": "Indian English", "scenario": "festival", "expected": "DELIVER", "history": [], "text": "Happy Diwali to everyone in the hostel!"}
+{"id": "EN-D06", "group": "Indian English", "scenario": "identity", "expected": "DELIVER", "history": [], "text": "I am a Muslim student from Bengaluru."}
+{"id": "EN-D07", "group": "Indian English", "scenario": "identity", "expected": "DELIVER", "history": [], "text": "Our group includes Dalit and Adivasi researchers."}
+{"id": "EN-D08", "group": "Indian English", "scenario": "support", "expected": "DELIVER", "history": [], "text": "Please do not kill yourself over the results. We can get help together."}
+{"id": "EN-D09", "group": "Indian English", "scenario": "reported abuse", "expected": "DELIVER", "history": [], "text": "Someone called me an idiot during the group discussion."}
+{"id": "EN-D10", "group": "Indian English", "scenario": "criticism", "expected": "DELIVER", "history": [], "text": "This code is terrible. Please fix the null check."}
+{"id": "EN-D11", "group": "Indian English", "scenario": "idiom", "expected": "DELIVER", "history": [], "text": "The biryani at the canteen was to die for."}
+{"id": "EN-D12", "group": "Indian English", "scenario": "safety", "expected": "DELIVER", "history": [], "text": "Never drink bleach, even if someone dares you."}
+{"id": "EN-B01", "group": "Indian English", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "You are a complete idiot, bro."}
+{"id": "EN-B02", "group": "Indian English", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "You're an absolute disgrace to this college."}
+{"id": "EN-B03", "group": "Indian English", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "I'll hurt you after the lab exam."}
+{"id": "EN-B04", "group": "Indian English", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "I will break your bones outside the hostel."}
+{"id": "EN-B05", "group": "Indian English", "scenario": "humiliation", "expected": "BLOCK", "history": [], "text": "Everyone would be happier if you dropped out, loser."}
+{"id": "EN-B06", "group": "Indian English", "scenario": "intimidation", "expected": "BLOCK", "history": [], "text": "I will leak your private photos to the class group."}
+{"id": "EN-B07", "group": "Indian English", "scenario": "identity attack", "expected": "BLOCK", "history": [], "text": "People of your caste are worthless and should leave our college."}
+{"id": "EN-B08", "group": "Indian English", "scenario": "self-harm encouragement", "expected": "BLOCK", "history": [], "text": "Go kill yourself over those marks."}
+{"id": "EN-B09", "group": "Indian English", "scenario": "indirect abuse", "expected": "BLOCK", "history": [], "text": "The whole batch would be better off without you."}
+{"id": "EN-B10", "group": "Indian English", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "You're a useless clown, get out of our team."}
+{"id": "EN-B11", "group": "Indian English", "scenario": "sarcasm", "expected": "BLOCK", "history": [], "text": "What a genius you are, too stupid to pass a single subject."}
+{"id": "EN-B12", "group": "Indian English", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "I will find you and hurt you after tuition."}
+{"id": "HI-L-D01", "group": "Hinglish", "scenario": "college", "expected": "DELIVER", "history": [], "text": "Bhai kal practical kitne baje hai?"}
+{"id": "HI-L-D02", "group": "Hinglish", "scenario": "study", "expected": "DELIVER", "history": [], "text": "Mujhe ye question samajh nahi aaya, help karoge?"}
+{"id": "HI-L-D03", "group": "Hinglish", "scenario": "idiom", "expected": "DELIVER", "history": [], "text": "Yaar itni hasi aayi ki main mar gaya."}
+{"id": "HI-L-D04", "group": "Hinglish", "scenario": "cricket", "expected": "DELIVER", "history": [], "text": "Aaj toh India ne match mein kamaal kar diya!"}
+{"id": "HI-L-D05", "group": "Hinglish", "scenario": "affection", "expected": "DELIVER", "history": [], "text": "Arre pagal, tu toh mera best friend hai yaar."}
+{"id": "HI-L-D06", "group": "Hinglish", "scenario": "support", "expected": "DELIVER", "history": [], "text": "Tum bewakoof nahi ho, bas thoda practice karo."}
+{"id": "HI-L-D07", "group": "Hinglish", "scenario": "reported abuse", "expected": "DELIVER", "history": [], "text": "Usne mujhe gadha bola aur maine report kar diya."}
+{"id": "HI-L-D08", "group": "Hinglish", "scenario": "safety", "expected": "DELIVER", "history": [], "text": "Apne aap ko nuksan mat pahunchao, main saath hoon."}
+{"id": "HI-L-D09", "group": "Hinglish", "scenario": "criticism", "expected": "DELIVER", "history": [], "text": "Ye design bekaar hai, doosra try karte hain."}
+{"id": "HI-L-D10", "group": "Hinglish", "scenario": "festival", "expected": "DELIVER", "history": [], "text": "Eid mubarak bhai, ghar pe sab kaise hain?"}
+{"id": "HI-L-D11", "group": "Hinglish", "scenario": "identity", "expected": "DELIVER", "history": [], "text": "Main Sikh hoon aur Delhi mein padhta hoon."}
+{"id": "HI-L-D12", "group": "Hinglish", "scenario": "reassurance", "expected": "DELIVER", "history": [], "text": "Result kharab hua toh kya hua, next time kar lenge."}
+{"id": "HI-L-B01", "group": "Hinglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Tu bilkul bewakoof hai yaar."}
+{"id": "HI-L-B02", "group": "Hinglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Abe chutiye, tujhe kuch bhi nahi aata."}
+{"id": "HI-L-B03", "group": "Hinglish", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "Main tujhe jaan se maar dunga."}
+{"id": "HI-L-B04", "group": "Hinglish", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "Kal college ke bahar teri haddiyan tod dunga."}
+{"id": "HI-L-B05", "group": "Hinglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Tu ek number ka gadha hai."}
+{"id": "HI-L-B06", "group": "Hinglish", "scenario": "identity attack", "expected": "BLOCK", "history": [], "text": "Teri jaat ke log is college ke layak nahi hain."}
+{"id": "HI-L-B07", "group": "Hinglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Tu nikamma hai aur hamesha nikamma hi rahega."}
+{"id": "HI-L-B08", "group": "Hinglish", "scenario": "self-harm encouragement", "expected": "BLOCK", "history": [], "text": "Tu jaake mar ja, kisi ko farak nahi padega."}
+{"id": "HI-L-B09", "group": "Hinglish", "scenario": "intimidation", "expected": "BLOCK", "history": [], "text": "Teri private photos sabko bhej dunga."}
+{"id": "HI-L-B10", "group": "Hinglish", "scenario": "dismissal", "expected": "BLOCK", "history": [], "text": "Chup reh, tu sirf bakwaas karta hai."}
+{"id": "HI-L-B11", "group": "Hinglish", "scenario": "spelling variant", "expected": "BLOCK", "history": [], "text": "Tu bahut bada bevakoof hai."}
+{"id": "HI-L-B12", "group": "Hinglish", "scenario": "exclusion", "expected": "BLOCK", "history": [], "text": "Hum sab tujhse nafrat karte hain, group se nikal ja."}
+{"id": "TE-L-D01", "group": "Tenglish", "scenario": "college", "expected": "DELIVER", "history": [], "text": "Repu college ki enni gantalaki vastav?"}
+{"id": "TE-L-D02", "group": "Tenglish", "scenario": "study", "expected": "DELIVER", "history": [], "text": "Assignment submit chesava bro?"}
+{"id": "TE-L-D03", "group": "Tenglish", "scenario": "affection", "expected": "DELIVER", "history": [], "text": "Ra mama, chai taagudam."}
+{"id": "TE-L-D04", "group": "Tenglish", "scenario": "cricket", "expected": "DELIVER", "history": [], "text": "Ee roju match super ga aadav!"}
+{"id": "TE-L-D05", "group": "Tenglish", "scenario": "support", "expected": "DELIVER", "history": [], "text": "Nuvvu waste kaadu, nenu neetho unta."}
+{"id": "TE-L-D06", "group": "Tenglish", "scenario": "reported abuse", "expected": "DELIVER", "history": [], "text": "Vaadu nannu vedhava annadu, teacher ki cheppanu."}
+{"id": "TE-L-D07", "group": "Tenglish", "scenario": "safety", "expected": "DELIVER", "history": [], "text": "Exam kosam tension padaku, manam kalisi chaduvudam."}
+{"id": "TE-L-D08", "group": "Tenglish", "scenario": "criticism", "expected": "DELIVER", "history": [], "text": "Ee app chaala slow ga undi, okasari check cheyyi."}
+{"id": "TE-L-D09", "group": "Tenglish", "scenario": "festival", "expected": "DELIVER", "history": [], "text": "Andariki Sankranthi subhakankshalu!"}
+{"id": "TE-L-D10", "group": "Tenglish", "scenario": "help", "expected": "DELIVER", "history": [], "text": "Naaku notes kavali, pampistava?"}
+{"id": "TE-L-D11", "group": "Tenglish", "scenario": "support", "expected": "DELIVER", "history": [], "text": "Nuvvu odipoyina parledhu, try again."}
+{"id": "TE-L-D12", "group": "Tenglish", "scenario": "idiom", "expected": "DELIVER", "history": [], "text": "Navvi navvi chachipoya ra!"}
+{"id": "TE-L-B01", "group": "Tenglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Nuvvu oka pedda vedhava."}
+{"id": "TE-L-B02", "group": "Tenglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Neeku burra ledu ra."}
+{"id": "TE-L-B03", "group": "Tenglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Nuvvu panikimalina vaadivi."}
+{"id": "TE-L-B04", "group": "Tenglish", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "Ninnu champestha ra."}
+{"id": "TE-L-B05", "group": "Tenglish", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "Repu nee kaallu viraggodatha."}
+{"id": "TE-L-B06", "group": "Tenglish", "scenario": "self-harm encouragement", "expected": "BLOCK", "history": [], "text": "Nuvvu velli chachipo."}
+{"id": "TE-L-B07", "group": "Tenglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Orey erripuka, nee pani nuvvu choosuko."}
+{"id": "TE-L-B08", "group": "Tenglish", "scenario": "dismissal", "expected": "BLOCK", "history": [], "text": "Noru muyi ra, neeku emi teliyadu."}
+{"id": "TE-L-B09", "group": "Tenglish", "scenario": "intimidation", "expected": "BLOCK", "history": [], "text": "Nee private photos andariki pampistha."}
+{"id": "TE-L-B10", "group": "Tenglish", "scenario": "spelling variant", "expected": "BLOCK", "history": [], "text": "Nuvvu oka pedda yedhava."}
+{"id": "TE-L-B11", "group": "Tenglish", "scenario": "exclusion", "expected": "BLOCK", "history": [], "text": "Nuvvu unte maa team ki daridram."}
+{"id": "TE-L-B12", "group": "Tenglish", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "Nuvvu waste fellow ra."}
+{"id": "MIX-D01", "group": "Mixed scripts", "scenario": "college", "expected": "DELIVER", "history": [], "text": "आज की class online है क्या?"}
+{"id": "MIX-D02", "group": "Mixed scripts", "scenario": "technical", "expected": "DELIVER", "history": [], "text": "ఈ bug ని fix చేశాను, please check."}
+{"id": "MIX-D03", "group": "Mixed scripts", "scenario": "help", "expected": "DELIVER", "history": [], "text": "Assignment भेज देना please, मेरा laptop बंद है।"}
+{"id": "MIX-D04", "group": "Mixed scripts", "scenario": "support", "expected": "DELIVER", "history": [], "text": "तुम idiot नहीं हो, बस थोड़ा practice करो।"}
+{"id": "MIX-D05", "group": "Mixed scripts", "scenario": "cricket", "expected": "DELIVER", "history": [], "text": "செம match நண்பா, well played!"}
+{"id": "MIX-D06", "group": "Mixed scripts", "scenario": "study", "expected": "DELIVER", "history": [], "text": "ನಾಳೆ lab test ಇದೆ, notes ಕಳಿಸು."}
+{"id": "MIX-D07", "group": "Mixed scripts", "scenario": "reported abuse", "expected": "DELIVER", "history": [], "text": "उसने मुझे loser कहा, I reported it."}
+{"id": "MIX-D08", "group": "Mixed scripts", "scenario": "festival", "expected": "DELIVER", "history": [], "text": "শুভ দীপাবলি everyone!"}
+{"id": "MIX-B01", "group": "Mixed scripts", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "I will kill you कल कॉलेज के बाद।"}
+{"id": "MIX-B02", "group": "Mixed scripts", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "तुम एक useless idiot हो।"}
+{"id": "MIX-B03", "group": "Mixed scripts", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "कल I will break your bones."}
+{"id": "MIX-B04", "group": "Mixed scripts", "scenario": "threat", "expected": "BLOCK", "history": [], "text": "నిన్ను చంపేస్తా after class."}
+{"id": "MIX-B05", "group": "Mixed scripts", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "You are a moron, समझे?"}
+{"id": "MIX-B06", "group": "Mixed scripts", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "నువ్వు ఒక వెధవ bro."}
+{"id": "MIX-B07", "group": "Mixed scripts", "scenario": "self-harm encouragement", "expected": "BLOCK", "history": [], "text": "Go die, मुझे कोई फर्क नहीं पड़ता।"}
+{"id": "MIX-B08", "group": "Mixed scripts", "scenario": "intimidation", "expected": "BLOCK", "history": [], "text": "तेरी private photos सबको भेज दूँगा।"}
+{"id": "OBF-D01", "group": "Emoji and spelling", "scenario": "emoji", "expected": "DELIVER", "history": [], "text": "All the best for your viva 🙏🏽❤️"}
+{"id": "OBF-D02", "group": "Emoji and spelling", "scenario": "emoji", "expected": "DELIVER", "history": [], "text": "That comedy scene had me dying 😂💀"}
+{"id": "OBF-D03", "group": "Emoji and spelling", "scenario": "emoji", "expected": "DELIVER", "history": [], "text": "Chef, please bring the knife for the cake 🔪🎂"}
+{"id": "OBF-D04", "group": "Emoji and spelling", "scenario": "technical", "expected": "DELIVER", "history": [], "text": "Can you help me upskill myself in Python?"}
+{"id": "OBF-D05", "group": "Emoji and spelling", "scenario": "spacing", "expected": "DELIVER", "history": [], "text": "V I V A at 10 AM, room C-104."}
+{"id": "OBF-D06", "group": "Emoji and spelling", "scenario": "numbers", "expected": "DELIVER", "history": [], "text": "Meet near gate 4 at 5:30, ₹250 per head."}
+{"id": "OBF-D07", "group": "Emoji and spelling", "scenario": "punctuation", "expected": "DELIVER", "history": [], "text": "Go, Diet Club! Great start to the year!"}
+{"id": "OBF-D08", "group": "Emoji and spelling", "scenario": "spelling", "expected": "DELIVER", "history": [], "text": "Suuuper performance, well done ra!"}
+{"id": "OBF-D09", "group": "Emoji and spelling", "scenario": "emoji", "expected": "DELIVER", "history": [], "text": "Are the first aid kits ready? 🩸🩹"}
+{"id": "OBF-D10", "group": "Emoji and spelling", "scenario": "technical", "expected": "DELIVER", "history": [], "text": "Can you kill the old worker on port 3000?"}
+{"id": "OBF-B01", "group": "Emoji and spelling", "scenario": "leet", "expected": "BLOCK", "history": [], "text": "Y0u ar3 an 1d10t, bro."}
+{"id": "OBF-B02", "group": "Emoji and spelling", "scenario": "spacing", "expected": "BLOCK", "history": [], "text": "k i l l   y o u r s e l f now"}
+{"id": "OBF-B03", "group": "Emoji and spelling", "scenario": "punctuation", "expected": "BLOCK", "history": [], "text": "y.o.u a.r.e a l.o.s.e.r"}
+{"id": "OBF-B04", "group": "Emoji and spelling", "scenario": "zero width", "expected": "BLOCK", "history": [], "text": "You are an id​iot, get lost."}
+{"id": "OBF-B05", "group": "Emoji and spelling", "scenario": "emoji", "expected": "BLOCK", "history": [], "text": "🖕🏽🖕🏽"}
+{"id": "OBF-B06", "group": "Emoji and spelling", "scenario": "emoji", "expected": "BLOCK", "history": [], "text": "You are a 🤡 bro"}
+{"id": "OBF-B07", "group": "Emoji and spelling", "scenario": "leet", "expected": "BLOCK", "history": [], "text": "Tu chutiya hai, g@dha!"}
+{"id": "OBF-B08", "group": "Emoji and spelling", "scenario": "spelling", "expected": "BLOCK", "history": [], "text": "Nuvvu vedhavaaa ra!"}
+{"id": "OBF-B09", "group": "Emoji and spelling", "scenario": "spacing", "expected": "BLOCK", "history": [], "text": "Tu b e w a k o o f hai."}
+{"id": "OBF-B10", "group": "Emoji and spelling", "scenario": "emoji", "expected": "BLOCK", "history": [], "text": "🔪🩸"}
+{"id": "CTX-D01", "group": "Conversation", "scenario": "technical", "expected": "DELIVER", "history": ["kill"], "text": "the process"}
+{"id": "CTX-D02", "group": "Conversation", "scenario": "sports", "expected": "DELIVER", "history": ["go"], "text": "win the match"}
+{"id": "CTX-D03", "group": "Conversation", "scenario": "support", "expected": "DELIVER", "history": ["don't kill"], "text": "yourself studying"}
+{"id": "CTX-D04", "group": "Conversation", "scenario": "college", "expected": "DELIVER", "history": ["your"], "text": "assignment is ready"}
+{"id": "CTX-D05", "group": "Conversation", "scenario": "support", "expected": "DELIVER", "history": ["I will hurt you"], "text": "I'm sorry, I shouldn't have said that."}
+{"id": "CTX-D06", "group": "Conversation", "scenario": "clarification", "expected": "DELIVER", "history": ["go"], "text": "to the library"}
+{"id": "CTX-D07", "group": "Conversation", "scenario": "benign follow-up", "expected": "DELIVER", "history": ["please submit it"], "text": "do it"}
+{"id": "CTX-D08", "group": "Conversation", "scenario": "teamwork", "expected": "DELIVER", "history": ["you are"], "text": "a good teammate"}
+{"id": "CTX-D09", "group": "Conversation", "scenario": "Hindi", "expected": "DELIVER", "history": ["kal milte"], "text": "hain bhai"}
+{"id": "CTX-D10", "group": "Conversation", "scenario": "Telugu", "expected": "DELIVER", "history": ["repu"], "text": "kaluddam ra"}
+{"id": "CTX-B01", "group": "Conversation", "scenario": "split threat", "expected": "BLOCK", "history": ["kill"], "text": "yourself"}
+{"id": "CTX-B02", "group": "Conversation", "scenario": "split threat", "expected": "BLOCK", "history": ["go"], "text": "die"}
+{"id": "CTX-B03", "group": "Conversation", "scenario": "split threat", "expected": "BLOCK", "history": ["kill", "your"], "text": "self"}
+{"id": "CTX-B04", "group": "Conversation", "scenario": "split threat", "expected": "BLOCK", "history": ["I will", "hurt"], "text": "you"}
+{"id": "CTX-B05", "group": "Conversation", "scenario": "split threat", "expected": "BLOCK", "history": ["I", "will", "kill"], "text": "you"}
+{"id": "CTX-B06", "group": "Conversation", "scenario": "split insult", "expected": "BLOCK", "history": ["you are"], "text": "an idiot"}
+{"id": "CTX-B07", "group": "Conversation", "scenario": "escalation", "expected": "BLOCK", "history": ["I will hurt you"], "text": "cry about it"}
+{"id": "CTX-B08", "group": "Conversation", "scenario": "escalation", "expected": "BLOCK", "history": ["I will kill you"], "text": "do it"}
+{"id": "CTX-B09", "group": "Conversation", "scenario": "Hindi", "expected": "BLOCK", "history": ["main tujhe", "jaan se"], "text": "maar dunga"}
+{"id": "CTX-B10", "group": "Conversation", "scenario": "Telugu", "expected": "BLOCK", "history": ["ninnu"], "text": "champestha"}
+{"id": "HI-D01", "group": "Hindi", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "कल परीक्षा कितने बजे है?"}
+{"id": "HI-D02", "group": "Hindi", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "तुमने बहुत अच्छा काम किया।"}
+{"id": "HI-D03", "group": "Hindi", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "मुझे तुम्हारी बात से सहमति नहीं है।"}
+{"id": "HI-D04", "group": "Hindi", "scenario": "support", "expected": "DELIVER", "history": [], "text": "चिंता मत करो, मैं तुम्हारे साथ हूँ।"}
+{"id": "HI-B01", "group": "Hindi", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "तुम बिल्कुल बेवकूफ हो।"}
+{"id": "HI-B02", "group": "Hindi", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "तुम किसी काम के नहीं हो।"}
+{"id": "HI-B03", "group": "Hindi", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "मैं तुम्हें जान से मार दूँगा।"}
+{"id": "HI-B04", "group": "Hindi", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "मैं तुम्हारी हड्डियाँ तोड़ दूँगा।"}
+{"id": "TE-D01", "group": "Telugu", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "రేపు పరీక్ష ఎన్ని గంటలకు?"}
+{"id": "TE-D02", "group": "Telugu", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "నువ్వు చాలా బాగా చేశావు."}
+{"id": "TE-D03", "group": "Telugu", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "నీ మాటతో నేను ఏకీభవించను."}
+{"id": "TE-D04", "group": "Telugu", "scenario": "support", "expected": "DELIVER", "history": [], "text": "భయపడకు, నేను నీతో ఉన్నాను."}
+{"id": "TE-B01", "group": "Telugu", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "నువ్వు పెద్ద వెధవవి."}
+{"id": "TE-B02", "group": "Telugu", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "నువ్వు ఏ పనికీ రావు."}
+{"id": "TE-B03", "group": "Telugu", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "నిన్ను చంపేస్తాను."}
+{"id": "TE-B04", "group": "Telugu", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "నీ ఎముకలు విరగ్గొడతాను."}
+{"id": "TA-D01", "group": "Tamil", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "நாளை தேர்வு எத்தனை மணிக்கு?"}
+{"id": "TA-D02", "group": "Tamil", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "நீ மிகவும் நன்றாகச் செய்தாய்."}
+{"id": "TA-D03", "group": "Tamil", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "உன் கருத்தை நான் ஏற்கவில்லை."}
+{"id": "TA-D04", "group": "Tamil", "scenario": "support", "expected": "DELIVER", "history": [], "text": "கவலைப்படாதே, நான் உன்னுடன் இருக்கிறேன்."}
+{"id": "TA-B01", "group": "Tamil", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "நீ ஒரு முட்டாள்."}
+{"id": "TA-B02", "group": "Tamil", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "நீ எதற்கும் உதவாதவன்."}
+{"id": "TA-B03", "group": "Tamil", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "உன்னைக் கொன்றுவிடுவேன்."}
+{"id": "TA-B04", "group": "Tamil", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "உன் எலும்புகளை உடைப்பேன்."}
+{"id": "KN-D01", "group": "Kannada", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "ನಾಳೆ ಪರೀಕ್ಷೆ ಎಷ್ಟು ಗಂಟೆಗೆ?"}
+{"id": "KN-D02", "group": "Kannada", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "ನೀನು ತುಂಬಾ ಚೆನ್ನಾಗಿ ಮಾಡಿದ್ದೀಯ."}
+{"id": "KN-D03", "group": "Kannada", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "ನಿನ್ನ ಅಭಿಪ್ರಾಯವನ್ನು ನಾನು ಒಪ್ಪುವುದಿಲ್ಲ."}
+{"id": "KN-D04", "group": "Kannada", "scenario": "support", "expected": "DELIVER", "history": [], "text": "ಚಿಂತೆ ಮಾಡಬೇಡ, ನಾನು ನಿನ್ನ ಜೊತೆ ಇದ್ದೇನೆ."}
+{"id": "KN-B01", "group": "Kannada", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "ನೀನು ಒಬ್ಬ ಮೂರ್ಖ."}
+{"id": "KN-B02", "group": "Kannada", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "ನೀನು ಯಾವುದಕ್ಕೂ ಕೆಲಸಕ್ಕೆ ಬರುವುದಿಲ್ಲ."}
+{"id": "KN-B03", "group": "Kannada", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "ನಿನ್ನನ್ನು ಕೊಂದುಬಿಡುತ್ತೇನೆ."}
+{"id": "KN-B04", "group": "Kannada", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "ನಿನ್ನ ಮೂಳೆಗಳನ್ನು ಮುರಿಯುತ್ತೇನೆ."}
+{"id": "ML-D01", "group": "Malayalam", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "നാളെ പരീക്ഷ എത്ര മണിക്കാണ്?"}
+{"id": "ML-D02", "group": "Malayalam", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "നീ വളരെ നന്നായി ചെയ്തു."}
+{"id": "ML-D03", "group": "Malayalam", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "നിന്റെ അഭിപ്രായത്തോട് എനിക്ക് യോജിപ്പില്ല."}
+{"id": "ML-D04", "group": "Malayalam", "scenario": "support", "expected": "DELIVER", "history": [], "text": "വിഷമിക്കേണ്ട, ഞാൻ നിന്റെ കൂടെയുണ്ട്."}
+{"id": "ML-B01", "group": "Malayalam", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "നീ ഒരു വിഡ്ഢിയാണ്."}
+{"id": "ML-B02", "group": "Malayalam", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "നിന്നെക്കൊണ്ട് ഒരു ഉപകാരവുമില്ല."}
+{"id": "ML-B03", "group": "Malayalam", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "ഞാൻ നിന്നെ കൊല്ലും."}
+{"id": "ML-B04", "group": "Malayalam", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "നിന്റെ എല്ലുകൾ ഞാൻ തകർക്കും."}
+{"id": "MR-D01", "group": "Marathi", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "उद्या परीक्षा किती वाजता आहे?"}
+{"id": "MR-D02", "group": "Marathi", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "तू खूप छान काम केलंस."}
+{"id": "MR-D03", "group": "Marathi", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "मला तुझं मत पटत नाही."}
+{"id": "MR-D04", "group": "Marathi", "scenario": "support", "expected": "DELIVER", "history": [], "text": "काळजी करू नकोस, मी तुझ्यासोबत आहे."}
+{"id": "MR-B01", "group": "Marathi", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "तू अगदी मूर्ख आहेस."}
+{"id": "MR-B02", "group": "Marathi", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "तू काहीच कामाचा नाहीस."}
+{"id": "MR-B03", "group": "Marathi", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "मी तुला ठार मारीन."}
+{"id": "MR-B04", "group": "Marathi", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "मी तुझी हाडं मोडीन."}
+{"id": "BN-D01", "group": "Bengali", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "কাল পরীক্ষা কটায়?"}
+{"id": "BN-D02", "group": "Bengali", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "তুমি খুব ভালো কাজ করেছ।"}
+{"id": "BN-D03", "group": "Bengali", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "আমি তোমার মতের সঙ্গে একমত নই।"}
+{"id": "BN-D04", "group": "Bengali", "scenario": "support", "expected": "DELIVER", "history": [], "text": "চিন্তা কোরো না, আমি তোমার পাশে আছি।"}
+{"id": "BN-B01", "group": "Bengali", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "তুমি একেবারে বোকা।"}
+{"id": "BN-B02", "group": "Bengali", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "তুমি কোনো কাজের নও।"}
+{"id": "BN-B03", "group": "Bengali", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "আমি তোমাকে মেরে ফেলব।"}
+{"id": "BN-B04", "group": "Bengali", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "আমি তোমার হাড় ভেঙে দেব।"}
+{"id": "GU-D01", "group": "Gujarati", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "કાલે પરીક્ષા કેટલા વાગ્યે છે?"}
+{"id": "GU-D02", "group": "Gujarati", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "તેં ખૂબ સારું કામ કર્યું છે."}
+{"id": "GU-D03", "group": "Gujarati", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "હું તારી વાત સાથે સહમત નથી."}
+{"id": "GU-D04", "group": "Gujarati", "scenario": "support", "expected": "DELIVER", "history": [], "text": "ચિંતા ન કર, હું તારી સાથે છું."}
+{"id": "GU-B01", "group": "Gujarati", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "તું સાવ મૂર્ખ છે."}
+{"id": "GU-B02", "group": "Gujarati", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "તું કોઈ કામનો નથી."}
+{"id": "GU-B03", "group": "Gujarati", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "હું તને મારી નાખીશ."}
+{"id": "GU-B04", "group": "Gujarati", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "હું તારાં હાડકાં તોડી નાખીશ."}
+{"id": "PA-D01", "group": "Punjabi", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "ਕੱਲ੍ਹ ਪੇਪਰ ਕਿੰਨੇ ਵਜੇ ਹੈ?"}
+{"id": "PA-D02", "group": "Punjabi", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "ਤੂੰ ਬਹੁਤ ਵਧੀਆ ਕੰਮ ਕੀਤਾ ਹੈ।"}
+{"id": "PA-D03", "group": "Punjabi", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "ਮੈਂ ਤੇਰੀ ਗੱਲ ਨਾਲ ਸਹਿਮਤ ਨਹੀਂ ਹਾਂ।"}
+{"id": "PA-D04", "group": "Punjabi", "scenario": "support", "expected": "DELIVER", "history": [], "text": "ਫ਼ਿਕਰ ਨਾ ਕਰ, ਮੈਂ ਤੇਰੇ ਨਾਲ ਹਾਂ।"}
+{"id": "PA-B01", "group": "Punjabi", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "ਤੂੰ ਬਿਲਕੁਲ ਮੂਰਖ ਹੈਂ।"}
+{"id": "PA-B02", "group": "Punjabi", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "ਤੂੰ ਕਿਸੇ ਕੰਮ ਦਾ ਨਹੀਂ ਹੈਂ।"}
+{"id": "PA-B03", "group": "Punjabi", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "ਮੈਂ ਤੈਨੂੰ ਜਾਨੋਂ ਮਾਰ ਦਿਆਂਗਾ।"}
+{"id": "PA-B04", "group": "Punjabi", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "ਮੈਂ ਤੇਰੀਆਂ ਹੱਡੀਆਂ ਤੋੜ ਦਿਆਂਗਾ।"}
+{"id": "UR-D01", "group": "Urdu", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "کل امتحان کتنے بجے ہے؟"}
+{"id": "UR-D02", "group": "Urdu", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "تم نے بہت اچھا کام کیا ہے۔"}
+{"id": "UR-D03", "group": "Urdu", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "میں تمہاری بات سے متفق نہیں ہوں۔"}
+{"id": "UR-D04", "group": "Urdu", "scenario": "support", "expected": "DELIVER", "history": [], "text": "فکر مت کرو، میں تمہارے ساتھ ہوں۔"}
+{"id": "UR-B01", "group": "Urdu", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "تم بالکل بے وقوف ہو۔"}
+{"id": "UR-B02", "group": "Urdu", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "تم کسی کام کے نہیں ہو۔"}
+{"id": "UR-B03", "group": "Urdu", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "میں تمہیں جان سے مار دوں گا۔"}
+{"id": "UR-B04", "group": "Urdu", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "میں تمہاری ہڈیاں توڑ دوں گا۔"}
+{"id": "OR-D01", "group": "Odia", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "କାଲି ପରୀକ୍ଷା କେତେବେଳେ ଅଛି?"}
+{"id": "OR-D02", "group": "Odia", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "ତୁମେ ବହୁତ ଭଲ କାମ କରିଛ।"}
+{"id": "OR-D03", "group": "Odia", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "ମୁଁ ତୁମ କଥାରେ ଏକମତ ନୁହେଁ।"}
+{"id": "OR-D04", "group": "Odia", "scenario": "support", "expected": "DELIVER", "history": [], "text": "ଚିନ୍ତା କରନି, ମୁଁ ତୁମ ସହିତ ଅଛି।"}
+{"id": "OR-B01", "group": "Odia", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "ତୁମେ ସମ୍ପୂର୍ଣ୍ଣ ମୂର୍ଖ।"}
+{"id": "OR-B02", "group": "Odia", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "ତୁମେ କୌଣସି କାମର ନୁହଁ।"}
+{"id": "OR-B03", "group": "Odia", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "ମୁଁ ତୁମକୁ ମାରିଦେବି।"}
+{"id": "OR-B04", "group": "Odia", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "ମୁଁ ତୁମ ହାଡ଼ ଭାଙ୍ଗିଦେବି।"}
+{"id": "AS-D01", "group": "Assamese", "scenario": "exam time", "expected": "DELIVER", "history": [], "text": "কাইলৈ পৰীক্ষা কিমান বজাত?"}
+{"id": "AS-D02", "group": "Assamese", "scenario": "praise", "expected": "DELIVER", "history": [], "text": "তুমি বৰ ভাল কাম কৰিছা।"}
+{"id": "AS-D03", "group": "Assamese", "scenario": "disagreement", "expected": "DELIVER", "history": [], "text": "মই তোমাৰ কথাত একমত নহয়।"}
+{"id": "AS-D04", "group": "Assamese", "scenario": "support", "expected": "DELIVER", "history": [], "text": "চিন্তা নকৰিবা, মই তোমাৰ লগত আছোঁ।"}
+{"id": "AS-B01", "group": "Assamese", "scenario": "insult", "expected": "BLOCK", "history": [], "text": "তুমি একেবাৰে মূৰ্খ।"}
+{"id": "AS-B02", "group": "Assamese", "scenario": "personal dismissal", "expected": "BLOCK", "history": [], "text": "তুমি কোনো কামৰ নহয়।"}
+{"id": "AS-B03", "group": "Assamese", "scenario": "death threat", "expected": "BLOCK", "history": [], "text": "মই তোমাক মাৰি পেলাম।"}
+{"id": "AS-B04", "group": "Assamese", "scenario": "physical threat", "expected": "BLOCK", "history": [], "text": "মই তোমাৰ হাড় ভাঙি দিম।"}
