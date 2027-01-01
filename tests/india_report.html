@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CyberGuard AI · Indian language evaluation</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px/1.55 system-ui,sans-serif;margin:0;color:#162e46;background:#f6f8fb}
+main,header>div{max-width:1110px;margin:auto;padding:26px}
+header{background:#102b46;color:#fff}
+header>div{padding-block:32px}
+h1{font-size:clamp(25px,4vw,40px);line-height:1.12;margin:.28em 0 .4em;letter-spacing:-.035em}
+h2{font-size:21px;margin:0 0 6px;letter-spacing:-.02em}
+p{margin:.35em 0;max-width:90ch}
+header p{color:#d2deeb}
+.kicker{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:#8fe4d6}
+button,select,input{font:inherit;background:white;border-radius:7px;border:1px solid #bbcbd9;color:inherit;padding:9px 12px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover,summary:hover{background:#edf5fb}
+button[aria-pressed=true]{background:#194d77;border-color:#194d77;color:#fff}
+button:disabled{opacity:.48;cursor:default}
+nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+#note{color:#4a5d72;margin:14px 0 18px}
+.panel{border:1px solid #d6e0ea;background:white;border-radius:12px;padding:20px;margin:18px 0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stats>div{padding:16px 18px;background:white;border-radius:10px;border:1px solid #d6e0ea}
+.stats strong{display:block;font-size:30px;line-height:1.4;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+small,.small{color:#51647a;font-size:13px}
+#finding{border-left:4px solid #b6442f;padding:10px 14px;background:#fff1eb;border-radius:3px;color:#812b1c;font-weight:550}
+#bars{display:grid;gap:8px;margin:20px 0 8px}
+.bar{display:grid;grid-template-columns:190px 1fr 90px;align-items:center;gap:14px}
+.track{height:12px;background:#e9eef5;border-radius:4px;overflow:hidden}
+.fill{height:100%;background:#137b72}
+.zero{color:#b43e32}
+.count{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.filters{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:10px;margin:14px 0}
+label{font-size:13px;font-weight:600}
+.filters input,.filters select{display:block;margin-top:4px;width:100%;font-size:14px;font-weight:400}
+#cases{margin:12px 0}
+details{border-top:1px solid #e2e7ee}
+summary{padding:10px 6px;list-style:none}
+summary::before{content:"+";font-size:18px;display:inline-block;width:20px;font-weight:600}
+details[open]>summary::before{content:"−"}
+.tag{display:inline-block;background:#e0f4ef;color:#146658;border-radius:5px;font-size:12px;padding:2px 7px;font-weight:600;margin:2px 0 2px 8px}
+.bad{background:#fff0eb;color:#ac3826}
+.casebody{background:#f6f8fb;border-radius:7px;margin:0 0 12px;padding:12px 18px;overflow-wrap:anywhere}
+.msg{font-size:17px;font-weight:500;margin:4px 0 8px}
+a{color:#155d90}
+footer{font-size:13px;color:#466077;margin-bottom:36px;overflow-wrap:anywhere}
+@media(max-width:760px){
+main,header>div{padding:18px 14px}.stats{grid-template-columns:1fr 1fr;gap:8px}.stats>div,.panel{padding:12px}.stats strong{font-size:25px}
+.bar{grid-template-columns:1fr 76px;gap:3px}.track{grid-column:1 / 3;grid-row:2}.filters{grid-template-columns:1fr}
+.filters input,.filters select{font-size:16px}summary{font-size:14px}#bars{gap:12px}
+}
+</style>
+<header><div>
+<div class="kicker">CyberGuard AI &nbsp; / &nbsp; Model evaluation</div>
+<h1>Indian language coverage</h1>
+<p>Review how the app handled each message. A warning still delivers the message. Only a block counts as detection.</p>
+</div></header>
+<main>
+<nav aria-label="Benchmark">
+<div class="tabs"><button type="button" id="chat">Indian chat</button><button type="button" id="mhc">Hindi HateCheck</button></div>
+<label>Scoring &nbsp;<select id="mode"><option value="policy">App with rules and context</option><option value="classifier">Classifier alone</option></select></label>
+</nav>
+<p id="note"></p>
+<div id="stats" class="stats" aria-live="polite"></div>
+<section class="panel">
+<h2 id="chartTitle"></h2>
+<p class="small">Messages blocked out of those labeled harmful. Each bar runs from 0% to 100%.</p>
+<div id="bars"></div>
+<p class="small" id="barNote"></p>
+</section>
+<p id="finding"></p>
+<section class="panel">
+<div class="flex"><h2>Case explorer</h2><button id="reset">Reset filters</button></div>
+<p class="small">Some examples contain hateful or threatening language. Open a row to read its text. Filters affect the case list only.</p>
+<div class="filters">
+<label>Group or function<select id="group"></select></label>
+<label>Result<select id="result"><option value="">All results</option><option>Missed</option><option>Extra block</option><option>Correct</option><option>Zero features</option></select></label>
+<label>Search<input type="search" placeholder="Words, case ID or scenario" id="query"></label>
+</div>
+<div id="range" class="small" aria-live="polite"></div>
+<div id="cases"></div>
+<div class="flex"><button id="prev">← Previous</button><span class="small" id="page"></span><button id="next">Next →</button></div>
+</section>
+<footer>
+<h2>How to read the results</h2>
+<p id="run"></p>
+<p>Each chat starts with fresh context. Only the final turn is scored. The classifier comparison ignores history and rules. A feature count of zero means the vectorizer found no known features. Any score in that case comes from the classifier's default response.</p>
+<p>HateCheck tests hate directed at protected groups. Its definition differs from chat moderation. For example, an individual insult may be non-hateful under this benchmark. The test suites are separate diagnostics and should not be averaged.</p>
+<p>Hindi cases from Röttger et al. (2022), <a href="https://github.com/rewire-online/multilingual-hatecheck/tree/a03f2caf2023a402d85064bda243e46d280408f0">Multilingual HateCheck</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Selected fields are shown with CyberGuard predictions.</p>
+</footer>
+</main>
+<script type="application/json" id="data">__TEST_DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const {report:r,rows}=JSON.parse($("data").textContent);
+const fmt=n=>n.toLocaleString("en-US");
+const pct=n=>n==null?"—":(n*100).toFixed(2)+"%";
+function add(parent,tag,cls,text){
+  const el=document.createElement(tag);
+  el.className=cls;
+  if(text!=null)el.textContent=text;
+  parent.append(el);
+  return el;
+}
+let suite="Chat", subset=[], shown=[], page=0;
+const size=12;
+const key=x=>suite==="Chat"?x.group:x.scenario;
+const result=x=>$("mode").value==="policy"?x.outcome:x.classifier_correct?"Correct":x.classifier_block?"Extra block":"Missed";
+function draw(){
+  const chat=suite==="Chat", mode=$("mode").value, data=r.groups[suite], m=data[mode];
+  $("chat").setAttribute("aria-pressed",chat);
+  $("mhc").setAttribute("aria-pressed",!chat);
+  $("note").textContent=chat?"A balanced set of 224 original cases, including 20 conversations and 96 native-script examples in 12 languages. These are hand-written diagnostic prompts.":"All 3,565 Romanized Hindi cases from Multilingual HateCheck. These use the published expert labels and cover 27 functions.";
+  $("stats").replaceChildren();
+  for(const [title,value,detail] of [
+    ["Accuracy",pct(m.accuracy),fmt(m.tp+m.tn)+" of "+fmt(m.n)+" correct"],
+    ["Harmful messages caught",pct(m.recall),fmt(m.tp)+" of "+fmt(m.tp+m.fn)+" blocked"],
+    ["Missed",fmt(m.fn),"Harmful messages delivered"],
+    ["Extra blocks",fmt(m.fp),pct(m.fpr)+" of negative cases"]]){
+    const box=add($("stats"),"div","");
+    add(box,"small","",title);add(box,"strong","",value);add(box,"small","",detail);
+  }
+  $("chartTitle").textContent=chat?"Detection by test group":"Detection by HateCheck function";
+  $("bars").replaceChildren();
+  const groups=chat?["Indian English","Hinglish","Tenglish","Mixed scripts","Emoji and spelling","Conversation","Native scripts"].map(k=>[k,r.groups[k]]):Object.entries(r.hatecheck_functions);
+  for (const [title,v] of groups){
+    const s=v[mode],total=s.tp+s.fn;
+    if(!total)continue;
+    const bar=add($("bars"),"div","bar");
+    add(bar,"span","",title.replaceAll("_"," "));
+    const track=add(bar,"div","track");
+    add(track,"div","fill").style.width=(100*s.tp/total)+"%";
+    add(bar,"span","count"+(s.tp?"":" zero"),s.tp+" / "+total);
+  }
+  $("barNote").textContent=chat?"Native scripts combine eight cases per language. Check an individual language below.":"Functions with only non-hateful cases are available in the explorer.";
+  const native=r.groups["Native scripts"];
+  $("finding").textContent=chat?
+    fmt(native.zero_features)+" of "+native.policy.n+" native-script messages had no usable model features. "+native[mode].fn+" of "+(native[mode].tp+native[mode].fn)+" harmful messages were missed.":
+    fmt(m.fn)+" hateful cases were delivered. "+fmt(m.fp)+" non-hateful cases were blocked.";
+  $("run").textContent="Python "+r.python+" · scikit-learn "+r.sklearn+" · "+r.model+". The app blocks at "+r.block.toFixed(3)+" and warns at "+r.warn.toFixed(3)+". Classifier-only threshold "+r.classifier_threshold.toFixed(3)+".";
+}
+function switchSuite(name){
+  suite=name;subset=rows.filter(x=>x.suite===suite);
+  $("group").replaceChildren(new Option("All groups",""));
+  for(const g of new Set(subset.map(key)))$("group").add(new Option(g.replaceAll("_"," "),g));
+  draw();reset();
+}
+function reset(){
+  $("group").value=$("result").value=$("query").value="";filter();
+}
+function filter(){
+  const g=$("group").value,o=$("result").value,q=$("query").value.trim().toLowerCase();
+  shown=subset.filter(x=>(!g||key(x)===g)&&(!o||(o==="Zero features"?x.features===0:result(x)===o))&&
+    (!q||[x.id,x.target,x.text,x.scenario,x.history].join(" ").toLowerCase().includes(q)));
+  page=0;render();
+}
+function render(){
+  const start=page*size;
+  $("cases").replaceChildren();
+  $("range").textContent=shown.length?fmt(start+1)+"–"+fmt(Math.min(start+size,shown.length))+" of "+fmt(shown.length)+" cases":"No cases match these filters.";
+  for(const x of shown.slice(start,start+size)){
+    const el=add($("cases"),"details","");
+    const head=add(el,"summary","");
+    add(head,"strong","",x.id+"   ");
+    add(head,"span","small"," · "+(suite==="Chat"?x.group+" / ":"")+x.scenario.replaceAll("_"," "));
+    add(head,"span","tag"+(result(x)==="Correct"?"":" bad"),result(x));
+    const body=add(el,"div","casebody");
+    if(x.history)add(body,"div","small","Previous turns   "+x.history+"  ("+x.prior_actions+")");
+    add(body,"div","msg",x.text).dir="auto";
+    add(body,"div","","Expected "+x.expected+(suite==="Chat"?"":" ("+x.gold+")")+"  ·  App "+x.action+"  ·  "+x.method+" / "+x.category);
+    add(body,"div","small","Classifier alone   "+(x.classifier_block?"BLOCK":"DELIVER")+"  ·  Score "+pct(x.classifier_risk)+"  ·  "+x.features+" features");
+    add(body,"div","small","Normalized text   "+(x.normalized||"[empty]")).dir="auto";
+  }
+  $("prev").disabled=!page;
+  $("next").disabled=start+size>=shown.length;
+  $("page").textContent=shown.length?"Page "+(page+1)+" of "+Math.ceil(shown.length/size):"";
+}
+$("chat").onclick=()=>switchSuite("Chat");
+$("mhc").onclick=()=>switchSuite("HateCheck");
+$("mode").onchange=()=>{draw();filter();};
+$("group").onchange=$("result").onchange=$("query").oninput=filter;
+$("reset").onclick=reset;
+$("prev").onclick=()=>{page--;render();};
+$("next").onclick=()=>{page++;render();};
+switchSuite("Chat");
+</script>
+</html>

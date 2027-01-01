@@ -40,3 +40,5 @@ htmlcov/
 
 # Local generated PDF documentation
 README.pdf
+# Generated diagnostic results
+/india_results/

@@ -6,6 +6,8 @@ CyberGuard AI is an industry-grade real-time private messaging platform with an 
 
 ---
 
+> **Language coverage** · In [Indian language testing](INDIAN_EVALUATION.md), the application delivered all 48 harmful native-script examples. Run `python evaluate_india.py` for the full test report and `python evaluate_india.py --probe "Your example"` to test a new message.
+
 ## Table of Contents
 
 1. [Project Overview](#project-overview)
