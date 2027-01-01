@@ -158,13 +158,6 @@ const CyberGuardSocket = (function () {
                     '[Socket] Connected'
                 );
 
-
-                console.log(
-                    '[Socket] ID:',
-                    socket.id
-                );
-
-
                 if (
                     window.CyberGuardApp &&
                     typeof CyberGuardApp.setConnectionStatus ===
@@ -351,14 +344,6 @@ const CyberGuardSocket = (function () {
                 socket.on(
                     eventName,
                     function (data) {
-
-                        console.log(
-                            '[Socket] Received:',
-                            eventName,
-                            data
-                        );
-
-
                         trigger(
                             eventName,
                             data
@@ -423,14 +408,6 @@ const CyberGuardSocket = (function () {
             event,
             data
         );
-
-
-        console.log(
-            '[Socket] Emit:',
-            event,
-            data
-        );
-
 
         return true;
     }

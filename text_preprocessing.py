@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from typing import NamedTuple
 
 
 # Common obfuscated variants / typos mapped on whole-word boundaries.
@@ -231,24 +232,40 @@ def preprocess_for_ml(text: str) -> str:
     "class", "ass", "well", "fool", "boss"), while collapsing stretched unnatural
     doubles (e.g., "stuuuupid" -> "stuupid" -> "stupid").
     """
-    value = base_normalize(text)
-    value = _COLLAPSE_TO_TWO_RE.sub(r"\1\1", value)
-    value = _UNNATURAL_DOUBLE_RE.sub(r"\1", value)
-    return apply_variant_map(value)
+    return _ml_form(base_normalize(text))
+
+
+def _ml_form(base: str) -> str:
+    value = _COLLAPSE_TO_TWO_RE.sub(r"\1\1", base)
+    return apply_variant_map(_UNNATURAL_DOUBLE_RE.sub(r"\1", value))
+
+
+def _single_form(base: str) -> str:
+    return apply_variant_map(_COLLAPSE_TO_ONE_RE.sub(r"\1", base))
+
+
+def _double_form(base: str) -> str:
+    return apply_variant_map(_COLLAPSE_TO_TWO_RE.sub(r"\1\1", base))
 
 
 def normalize_for_keywords_single(text: str) -> str:
-    """Aggressive 1-letter repeat collapse for Stage 1 keyword matching (e.g. dummmmb -> dumb)."""
-    value = base_normalize(text)
-    value = _COLLAPSE_TO_ONE_RE.sub(r"\1", value)
-    return apply_variant_map(value)
+    return _single_form(base_normalize(text))
 
 
 def normalize_for_keywords_double(text: str) -> str:
-    """2-letter-capped repeat collapse for Stage 1 keyword matching (preserves 'ass')."""
-    value = base_normalize(text)
-    value = _COLLAPSE_TO_TWO_RE.sub(r"\1\1", value)
-    return apply_variant_map(value)
+    return _double_form(base_normalize(text))
+
+
+class TextForms(NamedTuple):
+    ml: str
+    single: str
+    double: str
+
+
+def normalize_forms(text: str) -> TextForms:
+    """Share the expensive Unicode and token cleanup within a single message."""
+    base = base_normalize(text)
+    return TextForms(_ml_form(base), _single_form(base), _double_form(base))
 
 
 def dedup_key(text: str) -> str:

@@ -1516,11 +1516,6 @@ const ChatModule = (function () {
                 'message_deleted',
                 function (data) {
 
-                    console.log(
-                        '[Chat] Message deleted for everyone:',
-                        data
-                    );
-
                     if (!data || !data.message_id) {
                         return;
                     }
@@ -1750,11 +1745,6 @@ const ChatModule = (function () {
                 if (!data) {
                     return;
                 }
-
-                console.log(
-                    '[Chat] Message blocked:',
-                    data
-                );
 
                 /*
                  * Do not add another message here.

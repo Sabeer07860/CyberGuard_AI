@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from detection_engine import predict_aggression
+from detection_engine import ML_THRESHOLD, WARN_THRESHOLD, load_models, predict_aggression
 
 
 ROOT = Path(__file__).resolve().parent
@@ -135,6 +135,7 @@ def sha256_short(path: Path) -> str:
 
 def main() -> None:
     meta = json.loads((MODEL_DIR / "model_metadata.json").read_text(encoding="utf-8"))
+    load_models()
     tm = meta["test_metrics"]
     print("=" * 84)
     print("CYBERGUARD AI — REVIEW DEMO (RUNTIME HARDENING, FROZEN MODEL)")
@@ -144,6 +145,7 @@ def main() -> None:
         f"Holdout       : Acc={tm['accuracy']:.4f} | F1={tm['f1']:.4f} | Rec={tm['recall']:.4f} "
         f"| AUC={tm['roc_auc']:.4f} | ECE={tm['ece']:.4f} | block_thr={meta['threshold']} | warn_thr={meta['warn_threshold']}"
     )
+    print(f"Runtime thresholds    block={ML_THRESHOLD:.3f} warn={WARN_THRESHOLD:.3f}")
     print("Artifact SHA  :", end=" ")
     print(
         " | ".join(

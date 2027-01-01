@@ -3,8 +3,7 @@
 Key efficiency & accuracy upgrades:
   - Uses shared `text_preprocessing.preprocess_for_ml` (including emoji tokens)
     identically across dataset prep, training, evaluation, and live inference.
-  - Uses a compact float32 TF-IDF FeatureUnion (word 1-2 + char_wb 3-5, min_df=3),
-    cutting feature count nearly in half while improving F1 and recall.
+  - Combines word n-grams (binary presence or TF-IDF) and character TF-IDF.
   - Applies domain + short-message sample weighting (dataset1=2.0, <=8 words=1.5)
     so short real-time chat messages and non-tweet examples are not drowned out.
   - Reports 5-fold Stratified CV stability, ECE (Expected Calibration Error),
@@ -72,7 +71,7 @@ LATENCY_SAMPLE_SIZE = 300
 MIN_SUBTYPE_SAMPLES = 50
 
 # Clean conversational & hard-negative safe examples added ONLY to the training
-# partition. Phrasings are intentionally distinct from evaluate_model.py TEST_SUITE.
+# partition. The separate routing smoke tests may reuse these phrases.
 HARD_NEGATIVE_SAFE_EXAMPLES = [
     # Academic / school contexts
     "We have an assignment due in class at 4 PM.",
@@ -181,10 +180,8 @@ HARD_POSITIVE_ABUSE_EXAMPLES = [
 ]
 
 
-def load_data(
-    path: Path,
-) -> tuple[list[str], np.ndarray, list[str], list[str], dict[str, int]]:
-    """Load, preprocess with shared preprocess_for_ml(), and deduplicate the dataset."""
+def load_data_frame(path: Path) -> pd.DataFrame:
+    """Retain original text beside the training key so evaluation can replay raw input."""
     frame = pd.read_csv(path)
     if not {"text", "label"}.issubset(frame.columns):
         raise ValueError("Dataset must contain 'text' and 'label' columns.")
@@ -208,6 +205,16 @@ def load_data(
     if frame["label"].nunique() != 2:
         raise ValueError("Training requires both safe (0) and aggressive (1) examples.")
 
+    return frame.reset_index(drop=True)
+
+
+def load_data(
+    path: Path,
+) -> tuple[list[str], np.ndarray, list[str], list[str], dict[str, int]]:
+    return training_arrays(load_data_frame(path))
+
+
+def training_arrays(frame: pd.DataFrame):
     counts = {str(k): int(v) for k, v in frame["label"].value_counts().sort_index().items()}
     return (
         frame["_key"].tolist(),
@@ -223,8 +230,9 @@ def make_vectorizer(
     char_ngram_range: tuple[int, int] = (3, 5),
     min_df: int = 3,
     max_df: float = 0.98,
+    binary_words: bool = False,
 ) -> FeatureUnion:
-    """Compact float32 word + char_wb TF-IDF FeatureUnion."""
+    """Keep character TF-IDF normalized. Binary words vote once even in long texts."""
     return FeatureUnion(
         [
             (
@@ -234,7 +242,10 @@ def make_vectorizer(
                     ngram_range=word_ngram_range,
                     min_df=min_df,
                     max_features=100_000,
-                    sublinear_tf=True,
+                    binary=binary_words,
+                    use_idf=not binary_words,
+                    norm=None if binary_words else "l2",
+                    sublinear_tf=not binary_words,
                     strip_accents="unicode",
                     max_df=max_df,
                     dtype=np.float32,
@@ -253,7 +264,7 @@ def make_vectorizer(
                 ),
             ),
         ],
-        transformer_weights={"word": 1.0, "char": 1.0},
+        transformer_weights={"word": 0.25 if binary_words else 1.0, "char": 1.0},
         n_jobs=1,
     )
 
@@ -399,7 +410,7 @@ def choose_threshold(
     brier = float(brier_score_loss(labels, np.clip(probabilities, 0.0, 1.0)))
     ece = compute_ece(labels, probabilities)
 
-    candidates = np.arange(0.05, 0.991, 0.005)
+    candidates = np.round(np.arange(0.05, 0.991, 0.005), 4)
     y_pos = labels == 1
     y_neg = ~y_pos
     n_pos = int(y_pos.sum())
@@ -439,8 +450,8 @@ def choose_warn_threshold(
     max_warn_fpr: float = MAX_WARN_VALIDATION_FPR,
 ) -> tuple[float, dict]:
     """Select a lower soft-warning threshold below block_threshold for 3-tier UX."""
-    upper = max(0.05, block_threshold - 0.05)
-    candidates = np.arange(0.05, upper + 1e-6, 0.005)
+    upper = block_threshold - 0.05
+    candidates = np.round(np.arange(0.05, upper + 1e-6, 0.005), 4)
     y_pos = labels == 1
     y_neg = ~y_pos
     n_pos = int(y_pos.sum())
@@ -460,8 +471,30 @@ def choose_warn_threshold(
             if best is None or key > best[0]:
                 best = (key, float(value))
 
-    warn_t = best[1] if best is not None else max(0.35, block_threshold - 0.20)
+    # If no candidate meets the budget with a 0.05 gap, use the highest
+    # grid point below the block threshold to minimize additional warnings.
+    warn_t = best[1] if best is not None else block_threshold - 0.005
     return round(float(warn_t), 4), score_at_threshold(labels, probabilities, warn_t)
+
+
+def calibrate_runtime(raw_texts, labels, probabilities, max_fpr, max_warn_fpr):
+    """Use the same false-positive budgets for the entire policy, including forced blocks."""
+    from detection_engine import runtime_validation_score
+
+    scores = np.array([
+        runtime_validation_score(text, float(probability))
+        for text, probability in zip(raw_texts, probabilities, strict=True)
+    ])
+    block, metrics = choose_threshold(labels, scores, max_fpr)
+    warn, warn_metrics = choose_warn_threshold(labels, scores, block, max_warn_fpr)
+    # Forced blocks and exemptions are routing decisions, not calibrated probabilities.
+    keys = ("accuracy", "precision", "recall", "f1", "false_positive_rate", "confusion_matrix")
+    return {
+        "runtime_threshold": round(block, 4),
+        "runtime_warn_threshold": warn,
+        "runtime_validation_metrics": {k: metrics[k] for k in keys},
+        "runtime_warn_validation_metrics": {k: warn_metrics[k] for k in keys},
+    }
 
 
 def build_logistic_regression(c_value: float, class_weight: str | None = "balanced") -> LogisticRegression:
@@ -612,6 +645,13 @@ def compute_threshold_sweep(
     return rows
 
 
+def binary_word_config(dataset1_weight: float) -> dict:
+    return {
+        "name": "binary_word13_char35", "word": (1, 3), "char": (3, 5),
+        "min_df": 3, "max_df": 0.98, "d1_w": dataset1_weight, "binary_words": True,
+    }
+
+
 def tune_feature_and_weight_configs(
     fit_texts: list[str],
     fit_labels: np.ndarray,
@@ -624,6 +664,7 @@ def tune_feature_and_weight_configs(
 ) -> tuple[dict, list[dict]]:
     """Benchmark TF-IDF n-gram, df, and dataset1-weight combinations on validation split."""
     configs = [
+        binary_word_config(base_d1_weight),
         {"name": "baseline_w12_c35_df3", "word": (1, 2), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
         {"name": "word13_c35_df3", "word": (1, 3), "char": (3, 5), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
         {"name": "word12_c36_df3", "word": (1, 2), "char": (3, 6), "min_df": 3, "max_df": 0.98, "d1_w": base_d1_weight},
@@ -641,6 +682,7 @@ def tune_feature_and_weight_configs(
             char_ngram_range=cfg["char"],
             min_df=cfg["min_df"],
             max_df=cfg["max_df"],
+            binary_words=cfg.get("binary_words", False),
         )
         X_fit = vec.fit_transform(fit_texts)
         X_val = vec.transform(val_texts)
@@ -815,11 +857,14 @@ def main() -> None:
     parser.add_argument("--max-warn-fpr", type=float, default=MAX_WARN_VALIDATION_FPR)
     parser.add_argument("--dataset1-weight", type=float, default=DEFAULT_DATASET1_WEIGHT)
     parser.add_argument("--short-msg-weight", type=float, default=DEFAULT_SHORT_MSG_WEIGHT)
+    parser.add_argument("--binary-words", action="store_true",
+                        help="Use the validated binary word + character TF-IDF configuration without a feature sweep.")
     parser.add_argument("--skip-cv", action="store_true", help="Skip 5-fold CV summary for faster runs.")
     parser.add_argument("--no-export", action="store_true", help="Benchmark without overwriting model/ artifacts.")
     args = parser.parse_args()
 
-    texts, labels, sources, subtypes, class_counts = load_data(args.data)
+    frame = load_data_frame(args.data)
+    texts, labels, sources, subtypes, class_counts = training_arrays(frame)
     all_indices = np.arange(len(labels))
     train_indices, test_indices = train_test_split(
         all_indices,
@@ -863,16 +908,14 @@ def main() -> None:
         HARD_POSITIVE_ABUSE_EXAMPLES,
     )
 
-    best_feat_cfg, feature_tuning_results = tune_feature_and_weight_configs(
-        fit_texts,
-        fit_labels,
-        fit_sources,
-        validation_texts,
-        validation_labels,
-        args.short_msg_weight,
-        args.max_fpr,
-        args.dataset1_weight,
-    )
+    if args.binary_words:
+        best_feat_cfg = binary_word_config(args.dataset1_weight)
+        feature_tuning_results = []
+    else:
+        best_feat_cfg, feature_tuning_results = tune_feature_and_weight_configs(
+            fit_texts, fit_labels, fit_sources, validation_texts, validation_labels,
+            args.short_msg_weight, args.max_fpr, args.dataset1_weight,
+        )
     active_d1_weight = best_feat_cfg["d1_w"]
 
     fit_weights = build_sample_weights(
@@ -902,6 +945,7 @@ def main() -> None:
         char_ngram_range=best_feat_cfg["char"],
         min_df=best_feat_cfg["min_df"],
         max_df=best_feat_cfg["max_df"],
+        binary_words=best_feat_cfg.get("binary_words", False),
     )
     fit_features = val_vectorizer.fit_transform(fit_texts)
     val_features = val_vectorizer.transform(validation_texts)
@@ -911,6 +955,7 @@ def main() -> None:
         char_ngram_range=best_feat_cfg["char"],
         min_df=best_feat_cfg["min_df"],
         max_df=best_feat_cfg["max_df"],
+        binary_words=best_feat_cfg.get("binary_words", False),
     )
     full_train_features = final_vectorizer.fit_transform(full_train_texts)
     test_features = final_vectorizer.transform(test_texts)
@@ -1075,6 +1120,11 @@ def main() -> None:
     warn_threshold, warn_val_metrics = choose_warn_threshold(
         validation_labels, winning_val_probs, winner["threshold"], max_warn_fpr=args.max_warn_fpr
     )
+    runtime = calibrate_runtime(
+        frame.iloc[validation_indices]["text"], validation_labels, winning_val_probs,
+        args.max_fpr, args.max_warn_fpr,
+    )
+    print(f"Rules + ML validation: {runtime}")
     warn_test_metrics = score_at_threshold(test_labels, winning_test_probs, warn_threshold)
     per_source_metrics = score_by_source(
         test_labels, winning_test_probs, test_sources, winner["threshold"]
@@ -1164,6 +1214,9 @@ def main() -> None:
     joblib.dump(final_vectorizer, MODEL_DIR / "vectorizer.pkl", compress=3)
     if category_clf is not None:
         joblib.dump(category_clf, MODEL_DIR / "category_model.pkl", compress=3)
+    else:
+        # The previous head is incompatible with a newly fitted vocabulary.
+        (MODEL_DIR / "category_model.pkl").unlink(missing_ok=True)
 
     np.savez_compressed(
         MODEL_DIR / "benchmark_curves.npz",
@@ -1177,6 +1230,7 @@ def main() -> None:
         dataset_name = args.data.resolve().as_posix()
 
     metadata = {
+        **runtime,
         "model_key": winning_key,
         "model_name": winner["model_name"],
         "sklearn_version": sklearn.__version__,
@@ -1187,6 +1241,8 @@ def main() -> None:
             "char_ngram_range": list(best_feat_cfg["char"]),
             "min_df": best_feat_cfg["min_df"],
             "max_df": best_feat_cfg["max_df"],
+            "binary_words": best_feat_cfg.get("binary_words", False),
+            "word_weight": final_vectorizer.transformer_weights["word"],
         },
         "dataset": dataset_name,
         "dataset_size": len(texts),

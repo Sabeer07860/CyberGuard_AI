@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -38,7 +39,7 @@ from train_model import (  # noqa: E402
     TEST_SIZE,
     aggressive_probabilities,
     compute_ece,
-    load_data,
+    load_data_frame,
     measure_inference_latency_ms,
     score_by_length,
     score_by_source,
@@ -361,8 +362,34 @@ def save_model_comparison_plot(models: list[dict], out_path: Path) -> None:
     plt.close(fig)
 
 
+def evaluate_runtime(raw_texts, labels, threshold, warn_threshold):
+    """Replay single messages exactly as sent. A warning still delivers the message."""
+    actions = [
+        predict_aggression(text, threshold=threshold, warn_threshold=warn_threshold)["action"]
+        for text in raw_texts
+    ]
+    blocked = np.array(actions) == "BLOCK"
+    tn, fp, fn, tp = confusion_matrix(labels, blocked, labels=[0, 1]).ravel()
+    return {
+        "accuracy": round(float(accuracy_score(labels, blocked)), 4),
+        "precision": round(float(tp / max(1, tp + fp)), 4),
+        "recall": round(float(tp / max(1, tp + fn)), 4),
+        "f1": round(float(2 * tp / max(1, 2 * tp + fp + fn)), 4),
+        "false_positive_rate": round(float(fp / max(1, tn + fp)), 4),
+        "confusion_matrix": [[int(tn), int(fp)], [int(fn), int(tp)]],
+        "warnings": actions.count("WARN"),
+    }
+
+
 def main() -> None:
-    texts, labels, sources, _, _ = load_data(DATA_FILE)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", action="store_true", help="Also evaluate rules + ML on raw held-out messages.")
+    parser.add_argument("--no-plots", action="store_true", help="Run checks without rewriting benchmark files or plots.")
+    args = parser.parse_args()
+    frame = load_data_frame(DATA_FILE)
+    texts = frame["_key"].tolist()
+    labels = frame["label"].to_numpy(dtype=int)
+    sources = frame["source"].tolist()
     _, test_indices = train_test_split(
         np.arange(len(labels)),
         test_size=TEST_SIZE,
@@ -377,8 +404,8 @@ def main() -> None:
     live_vectorizer = joblib.load(MODEL_DIR / "vectorizer.pkl")
     metadata = json.loads((MODEL_DIR / "model_metadata.json").read_text(encoding="utf-8"))
     calibrated_threshold = float(metadata.get("threshold", 0.65))
-    warn_threshold = float(get_default_warn_threshold(calibrated_threshold))
     runtime_threshold = float(get_default_threshold())
+    warn_threshold = float(get_default_warn_threshold(runtime_threshold))
 
     live_probabilities = aggressive_probabilities(live_model, live_vectorizer.transform(test_texts))
     live_metrics = compute_metrics(test_labels, live_probabilities, calibrated_threshold)
@@ -399,6 +426,10 @@ def main() -> None:
         for k in ("accuracy", "precision", "recall", "f1", "roc_auc", "false_positive_rate")
     ) and live_metrics["confusion_matrix"] == stored.get("confusion_matrix")
     print("Recorded training report matches:", report_matches)
+
+    if args.runtime:
+        metrics = evaluate_runtime(frame.iloc[test_indices]["text"], test_labels, runtime_threshold, warn_threshold)
+        print(f"Runtime holdout (rules + ML, no chat history): {json.dumps(metrics)}")
 
     if metadata.get("cv_5fold_summary"):
         cv = metadata["cv_5fold_summary"]
@@ -430,6 +461,45 @@ def main() -> None:
             f"| Rec={lm['recall']:.4f} | FPR={lm['false_positive_rate']:.4f} | F1={lm['f1']:.4f}"
         )
 
+    if not args.no_plots:
+        generate_plots(metadata, live_metrics, live_latency_ms, test_labels, live_probabilities, calibrated_threshold)
+
+    print(f"\nRunning end-to-end test suite (threshold={runtime_threshold:.4f}, Config={Config.AGGRESSION_THRESHOLD:.4f}):")
+    failures = 0
+    stage_counts = {"keyword": 0, "direct_abuse": 0, "ml": 0}
+    stage_labels = {
+        "keyword": "Stage1:keyword",
+        "direct_abuse": "Stage1.5:direct",
+        "ml": "Stage2:ml",
+    }
+    for case_id, category, text, expected_block, expected_stage in TEST_SUITE:
+        result = predict_aggression(text, threshold=runtime_threshold, warn_threshold=warn_threshold)
+        cleaned = preprocess_for_ml(text)
+        prob = float(aggressive_probabilities(live_model, live_vectorizer.transform([cleaned]))[0])
+        actual_stage = result.get("method", "unknown")
+        if actual_stage in stage_counts:
+            stage_counts[actual_stage] += 1
+        stage_label = stage_labels.get(actual_stage, actual_stage)
+        exp_stage_label = stage_labels.get(expected_stage, expected_stage)
+        passed = (bool(result["blocked"]) == expected_block) and (actual_stage == expected_stage)
+        failures += int(not passed)
+        status = "PASS" if passed else "FAIL"
+        print(
+            f"  [{status}] ({category:<15}) {case_id:<24} | exp={'block' if expected_block else 'allow':<5}/{exp_stage_label:<15} "
+            f"| got={result.get('action','-'):<5}/{stage_label:<15} | sev={result.get('severity','-'):<8} "
+            f"| cat={result.get('category', '-'):<18} | p={prob:.4f}"
+        )
+    print(
+        f"Routing summary: Stage1:keyword={stage_counts['keyword']}, "
+        f"Stage1.5:direct={stage_counts['direct_abuse']}, "
+        f"Stage2:ml={stage_counts['ml']}"
+    )
+    print(f"Test suite summary: {len(TEST_SUITE) - failures}/{len(TEST_SUITE)} passed")
+    if failures or not report_matches:
+        sys.exit(1)
+
+
+def generate_plots(metadata, live_metrics, live_latency_ms, test_labels, live_probabilities, calibrated_threshold):
     benchmark_path = MODEL_DIR / "benchmark_results.json"
     if benchmark_path.exists():
         benchmark_data = json.loads(benchmark_path.read_text(encoding="utf-8"))
@@ -505,40 +575,6 @@ def main() -> None:
     print(f"\nSaved plots in {PLOTS_DIR}:")
     for plot_name in ("confusion_matrix.png", "roc_curve.png", "precision_recall_curve.png", "model_comparison.png"):
         print(f"  - {PLOTS_DIR / plot_name}")
-
-    print(f"\nRunning end-to-end test suite (threshold={runtime_threshold:.4f}, Config={Config.AGGRESSION_THRESHOLD:.4f}):")
-    failures = 0
-    stage_counts = {"keyword": 0, "direct_abuse": 0, "ml": 0}
-    stage_labels = {
-        "keyword": "Stage1:keyword",
-        "direct_abuse": "Stage1.5:direct",
-        "ml": "Stage2:ml",
-    }
-    for case_id, category, text, expected_block, expected_stage in TEST_SUITE:
-        result = predict_aggression(text, threshold=runtime_threshold, warn_threshold=warn_threshold)
-        cleaned = preprocess_for_ml(text)
-        prob = float(aggressive_probabilities(live_model, live_vectorizer.transform([cleaned]))[0])
-        actual_stage = result.get("method", "unknown")
-        if actual_stage in stage_counts:
-            stage_counts[actual_stage] += 1
-        stage_label = stage_labels.get(actual_stage, actual_stage)
-        exp_stage_label = stage_labels.get(expected_stage, expected_stage)
-        passed = (bool(result["blocked"]) == expected_block) and (actual_stage == expected_stage)
-        failures += int(not passed)
-        status = "PASS" if passed else "FAIL"
-        print(
-            f"  [{status}] ({category:<15}) {case_id:<24} | exp={'block' if expected_block else 'allow':<5}/{exp_stage_label:<15} "
-            f"| got={result.get('action','-'):<5}/{stage_label:<15} | sev={result.get('severity','-'):<8} "
-            f"| cat={result.get('category', '-'):<18} | p={prob:.4f}"
-        )
-    print(
-        f"Routing summary: Stage1:keyword={stage_counts['keyword']}, "
-        f"Stage1.5:direct={stage_counts['direct_abuse']}, "
-        f"Stage2:ml={stage_counts['ml']}"
-    )
-    print(f"Test suite summary: {len(TEST_SUITE) - failures}/{len(TEST_SUITE)} passed")
-    if failures:
-        sys.exit(1)
 
 
 if __name__ == "__main__":

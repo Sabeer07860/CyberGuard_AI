@@ -14,7 +14,7 @@ import logging
 import datetime
 import threading
 import secrets
-from collections import deque
+from collections import OrderedDict, deque
 from functools import wraps
 
 from flask import (
@@ -27,12 +27,46 @@ import mysql.connector
 from mysql.connector import pooling
 
 from config import Config
-from detection_engine import predict_aggression
+from detection_engine import load_models, predict_aggression
 
 # In-memory per-(sender, receiver) context window for multi-turn abuse checks.
 _RECENT_CHAT_LOCK = threading.Lock()
-_RECENT_CHAT_BUFFER = {}
-_RECENT_CHAT_MAXLEN = 4
+_RECENT_CHAT_BUFFER = OrderedDict()
+_RECENT_CHAT_MAXLEN = 3  # Three previous messages plus the current one.
+_CONTEXT_TTL_SECONDS = 120
+_CONTEXT_MAX_PAIRS = 4096
+
+
+def _recent_messages(pair):
+    """Only use consecutive turns from the last two minutes."""
+    with _RECENT_CHAT_LOCK:
+        cutoff = time.monotonic() - _CONTEXT_TTL_SECONDS
+        while _RECENT_CHAT_BUFFER:
+            oldest = next(iter(_RECENT_CHAT_BUFFER.values()))
+            if oldest[-1]["time"] >= cutoff:
+                break
+            _RECENT_CHAT_BUFFER.popitem(last=False)
+        return [item for item in _RECENT_CHAT_BUFFER.get(pair, ()) if item["time"] >= cutoff]
+
+
+def _remember_message(pair, text, blocked):
+    with _RECENT_CHAT_LOCK:
+        buf = _RECENT_CHAT_BUFFER.setdefault(pair, deque(maxlen=_RECENT_CHAT_MAXLEN))
+        # Only the block flag is used for escalation. Do not retain rejected text.
+        buf.append({"text": "" if blocked else text, "blocked": blocked, "time": time.monotonic()})
+        _RECENT_CHAT_BUFFER.move_to_end(pair)
+        if len(_RECENT_CHAT_BUFFER) > _CONTEXT_MAX_PAIRS:
+            _RECENT_CHAT_BUFFER.popitem(last=False)
+
+
+def _user_room(username):
+    """Keep private deliveries separate from conversation rooms and Socket.IO IDs."""
+    return f"user:{username}"
+
+
+def _chat_room(username, other):
+    return "chat:" + ":".join(sorted((username, other)))
+
 
 # Sliding-window in-memory rate limiters (auth, friend requests, messages, blocked spam).
 _RATE_LIMIT_LOCK = threading.Lock()
@@ -80,7 +114,6 @@ def _count_rate_events(bucket_key, window_seconds):
 # Logging setup
 # ============================================================
 os.makedirs(Config.LOG_DIR, exist_ok=True)
-os.makedirs(os.path.join(Config.LOG_DIR), exist_ok=True)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -109,8 +142,10 @@ socketio = SocketIO(
     ping_interval=25,
 )
 
-if not Config.SECRET_KEY:
+if not Config.SECRET_KEY or Config.SECRET_KEY == "replace-with-a-long-random-secret-before-starting":
     raise RuntimeError("Set a private SECRET_KEY in .env before starting CyberGuard AI.")
+
+load_models()  # Fail at startup if required moderation artifacts are unavailable.
 
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -372,7 +407,7 @@ def _emit_presence_to_friends(username, event_name):
         for row in rows:
             friend = row.get("friend_username")
             if friend:
-                socketio.emit(event_name, {"username": username}, room=friend)
+                socketio.emit(event_name, {"username": username}, room=_user_room(friend))
     except Exception as e:
         error_logger.error(f"Presence broadcast error ({event_name}): {e}")
 
@@ -421,9 +456,9 @@ def persist_blocked_message(sender, receiver, message_text, label, confidence, r
             (message_id,),
         )
         message = cursor.fetchone()
-        conn.commit()
         if not message:
-            raise RuntimeError("Blocked message placeholder could not be loaded after commit.")
+            raise RuntimeError("Blocked message placeholder could not be loaded.")
+        conn.commit()
         return new_count, message
     except Exception:
         conn.rollback()
@@ -870,18 +905,21 @@ def api_send_friend_request():
         return jsonify({"success": False, "message": "Too many friend requests. Please wait a moment."}), 429
 
     data = request.get_json(silent=True) or {}
-    receiver = (data.get("receiver") or "").strip()
+    receiver = data.get("receiver") if isinstance(data, dict) else None
+    receiver = receiver.strip() if isinstance(receiver, str) else ""
 
     if not receiver:
         return jsonify({"success": False, "message": "Username is required."}), 400
-    if receiver == session["username"]:
-        return jsonify({"success": False, "message": "You cannot send a friend request to yourself."}), 400
 
     try:
-        # Check receiver exists
-        target = query_db("SELECT id FROM users WHERE username = %s", (receiver,), fetch="one")
+        # Use the stored spelling before comparison. The database ignores case.
+        target = query_db("SELECT id, username FROM users WHERE username = %s", (receiver,), fetch="one")
         if not target:
             return jsonify({"success": False, "message": "User not found."}), 404
+
+        receiver = target["username"]
+        if receiver == session["username"]:
+            return jsonify({"success": False, "message": "You cannot send a friend request to yourself."}), 400
 
         # Check if already friends
         if are_friends(session["username"], receiver):
@@ -927,7 +965,7 @@ def api_send_friend_request():
                     "notification_id": notif_id,
                     "message": f"{session['username']} sent you a friend request.",
                 },
-                room=receiver,
+                room=_user_room(receiver),
             )
 
         logger.info(f"Friend request: {session['username']} -> {receiver}")
@@ -998,7 +1036,7 @@ def api_accept_friend_request(req_id):
         socketio.emit(
             "friend_request_accepted",
             {"from": session["username"], "to": req["sender"]},
-            room=req["sender"],
+            room=_user_room(req["sender"]),
         )
 
         return jsonify({"success": True, "message": "Friend request accepted."}), 200
@@ -1030,7 +1068,7 @@ def api_reject_friend_request(req_id):
         socketio.emit(
             "friend_request_rejected",
             {"from": session["username"], "to": req["sender"]},
-            room=req["sender"],
+            room=_user_room(req["sender"]),
         )
 
         return jsonify({"success": True, "message": "Friend request rejected."}), 200
@@ -1091,6 +1129,10 @@ def api_remove_friend(username):
             cursor.close()
             conn.close()
 
+        with _RECENT_CHAT_LOCK:
+            _RECENT_CHAT_BUFFER.pop((current_user, username), None)
+            _RECENT_CHAT_BUFFER.pop((username, current_user), None)
+
         message = f"You and @{username} are no longer friends."
         current_notification_id = create_notification(
             current_user, "friend_removed", "Friend removed", message
@@ -1103,13 +1145,13 @@ def api_remove_friend(username):
             "friend_removed",
             {"removed_user": username, "notification_id": current_notification_id,
              "message": message},
-            room=current_user
+            room=_user_room(current_user)
         )
         socketio.emit(
             "friend_removed",
             {"removed_user": current_user, "notification_id": other_notification_id,
              "message": other_message},
-            room=username
+            room=_user_room(username)
         )
         logger.info(f"Friend removed: {session['username']} x {username}")
         return jsonify({
@@ -1158,7 +1200,7 @@ def api_get_messages(username):
                 )
                 for pending in pending_delivery:
                     socketio.emit(
-                        "message_delivered", {"message_id": pending["id"]}, room=pending["sender"]
+                        "message_delivered", {"message_id": pending["id"]}, room=_user_room(pending["sender"])
                     )
 
         messages = query_db(
@@ -1301,7 +1343,7 @@ def api_delete_message(msg_id):
                     "message": "This message was deleted.",
                     "deleted_for_everyone": True
                 },
-                room=msg["receiver"]
+                room=_user_room(msg["receiver"])
             )
 
         else:
@@ -1435,7 +1477,7 @@ def handle_connect():
         return False  # reject connection
     username = session["username"]
     connected_users[request.sid] = username
-    join_room(username)
+    join_room(_user_room(username))
 
     is_visible = True
     try:
@@ -1456,7 +1498,7 @@ def handle_connect():
 def handle_disconnect():
     username = connected_users.pop(request.sid, None)
     if username:
-        leave_room(username)
+        leave_room(_user_room(username))
         # Check if user has other active connections
         still_connected = username in connected_users.values()
         if not still_connected:
@@ -1478,13 +1520,13 @@ def handle_disconnect():
 
 @socketio.on("join_chat")
 def handle_join_chat(data):
-    """Join a personal room for receiving messages from a specific user."""
+    """Join the conversation room, separate from private deliveries."""
     username = session.get("username")
     other_user = (data or {}).get("username")
     if not username or not other_user or not are_friends(username, other_user):
         return
     # Create a deterministic room name for the conversation pair
-    room = "_".join(sorted([username, other_user]))
+    room = _chat_room(username, other_user)
     join_room(room)
     logger.info(f"{username} joined chat room: {room}")
 
@@ -1495,7 +1537,7 @@ def handle_leave_chat(data):
     other_user = (data or {}).get("username")
     if not username or not other_user or not are_friends(username, other_user):
         return
-    room = "_".join(sorted([username, other_user]))
+    room = _chat_room(username, other_user)
     leave_room(room)
 
 
@@ -1505,7 +1547,7 @@ def handle_typing_start(data):
     receiver = (data or {}).get("receiver")
     if not username or not receiver or not are_friends(username, receiver):
         return
-    emit("typing_start", {"sender": username}, room=receiver)
+    emit("typing_start", {"sender": username}, room=_user_room(receiver))
 
 
 @socketio.on("typing_stop")
@@ -1514,17 +1556,18 @@ def handle_typing_stop(data):
     receiver = (data or {}).get("receiver")
     if not username or not receiver or not are_friends(username, receiver):
         return
-    emit("typing_stop", {"sender": username}, room=receiver)
+    emit("typing_stop", {"sender": username}, room=_user_room(receiver))
 
 
 @socketio.on("send_message")
 def handle_send_message(data):
     """Validate, classify, store, and deliver a chat message safely."""
 
-    data = data or {}
-
-    receiver = (data.get("receiver") or "").strip()
-    message_text = (data.get("message") or "").strip()
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ("receiver", "message")):
+        emit("error", {"message": "Invalid message data."})
+        return
+    receiver = data["receiver"].strip()
+    message_text = data["message"].strip()
 
     # ------------------------------------------------------------
     # Basic validation
@@ -1559,28 +1602,20 @@ def handle_send_message(data):
 
     # ------------------------------------------------------------
     # ML detection
-    #
-    # The current detection_engine.py can return only:
-    #   {"label": "...", "blocked": True/False}
-    #
-    # Older versions may also return confidence/category/reason.
-    # Normalize both formats here.
     # ------------------------------------------------------------
     try:
         pair_key = (sender, receiver)
-        with _RECENT_CHAT_LOCK:
-            recent_messages = list(_RECENT_CHAT_BUFFER.get(pair_key, ()))
-
+        recent_messages = _recent_messages(pair_key)
         result = predict_aggression(
             message_text,
             threshold=Config.AGGRESSION_THRESHOLD,
             recent_messages=recent_messages,
         )
 
-        if not isinstance(result, dict):
+        if not isinstance(result, dict) or not isinstance(result.get("blocked"), bool):
             raise ValueError("Detection engine returned an invalid result.")
 
-        blocked = bool(result.get("blocked", False))
+        blocked = result["blocked"]
         action = result.get("action", "BLOCK" if blocked else "ALLOW")
         severity = result.get("severity", "HIGH" if blocked else "NONE")
         explanation = result.get(
@@ -1588,9 +1623,8 @@ def handle_send_message(data):
             "The message was identified as aggressive or harmful." if blocked else "Safe message."
         )
 
-        with _RECENT_CHAT_LOCK:
-            buf = _RECENT_CHAT_BUFFER.setdefault(pair_key, deque(maxlen=_RECENT_CHAT_MAXLEN))
-            buf.append({"text": message_text, "blocked": blocked})
+        if action not in {"ALLOW", "WARN", "BLOCK"} or blocked != (action == "BLOCK"):
+            raise ValueError("Inconsistent moderation action.")
 
         label = result.get(
             "label",
@@ -1619,7 +1653,7 @@ def handle_send_message(data):
             f"[ML DETECTION] sender={sender} receiver={receiver} "
             f"action={action} severity={severity} category={category} "
             f"label={label} blocked={blocked} "
-            f"confidence={confidence:.4f} reason={reason}"
+            f"confidence={confidence:.4f}"
         )
 
     except Exception as e:
@@ -1644,6 +1678,7 @@ def handle_send_message(data):
     # ------------------------------------------------------------
     if blocked:
         try:
+            _remember_message(pair_key, message_text, blocked=True)
             _record_rate_event(f"blocked_spam:{sender}", window_seconds=60)
             new_count, blocked_msg = persist_blocked_message(
                 sender, receiver, message_text, label, confidence, reason
@@ -1666,7 +1701,7 @@ def handle_send_message(data):
                 "read_at": blocked_msg["read_at"].isoformat() if blocked_msg["read_at"] else None,
             }
 
-            socketio.emit("receive_blocked_message", blocked_msg_data, room=receiver)
+            socketio.emit("receive_blocked_message", blocked_msg_data, room=_user_room(receiver))
             emit("blocked_message_sent", blocked_msg_data)
 
             emit(
@@ -1713,6 +1748,7 @@ def handle_send_message(data):
             fetch="lastrowid", commit=True
         )
 
+        _remember_message(pair_key, message_text, blocked=False)
         msg = query_db(
             """SELECT id, sender, receiver, message, message_type,
                       created_at, delivered_at, read_at
@@ -1765,7 +1801,7 @@ def handle_send_message(data):
         socketio.emit(
             "receive_message",
             msg_data,
-            room=receiver
+            room=_user_room(receiver)
         )
 
         # Sender gets confirmation.
@@ -1818,7 +1854,7 @@ def handle_message_delivered(data):
             "UPDATE chat_messages SET delivered_at = COALESCE(delivered_at, NOW()) WHERE id = %s",
             (message_id,), fetch=None, commit=True
         )
-        socketio.emit("message_delivered", {"message_id": message_id}, room=message["sender"])
+        socketio.emit("message_delivered", {"message_id": message_id}, room=_user_room(message["sender"]))
     except Exception as e:
         error_logger.error(f"Delivery receipt error: {type(e).__name__}")
 
@@ -1850,7 +1886,7 @@ def handle_message_read(data):
         )
 
         # Notify sender that messages were read
-        emit("message_read_receipt", {"reader": username}, room=other_user)
+        emit("message_read_receipt", {"reader": username}, room=_user_room(other_user))
     except Exception as e:
         error_logger.error(f"Message read error: {e}")
 

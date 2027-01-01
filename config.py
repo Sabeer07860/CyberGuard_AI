@@ -3,8 +3,8 @@ CyberGuard AI - Application Configuration
 Loads settings from environment variables via python-dotenv.
 """
 
-import os
 import json
+import os
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,15 +12,37 @@ load_dotenv()
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-def _trained_aggression_threshold():
-    """Use the threshold validated with the active model unless .env overrides it."""
-    metadata_path = os.path.join(_BASE_DIR, "model", "model_metadata.json")
+def _threshold(env_key, metadata_key, fallback, upper=1.0):
+    """Ignore blank, nonnumeric and out-of-range overrides, including NaN."""
     try:
-        with open(metadata_path, encoding="utf-8") as metadata_file:
-            threshold = float(json.load(metadata_file).get("threshold", 0.65))
-        return threshold if 0.0 < threshold < 1.0 else 0.65
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        return 0.65
+        value = float(os.getenv(env_key, ""))
+        if 0 < value < upper:
+            return value
+    except ValueError:
+        pass
+    try:
+        with open(os.path.join(_BASE_DIR, "model", "model_metadata.json"), encoding="utf-8") as source:
+            metadata = json.load(source)
+    except (OSError, ValueError):
+        return fallback
+    if isinstance(metadata, dict):
+        for key in ("runtime_" + metadata_key, metadata_key):
+            try:
+                value = float(metadata.get(key))
+                if 0 < value < upper:
+                    return value
+            except (ValueError, TypeError):
+                continue
+    return fallback
+
+
+def get_default_threshold():
+    return _threshold("AGGRESSION_THRESHOLD", "threshold", 0.65)
+
+
+def get_default_warn_threshold(block_threshold=None):
+    block = get_default_threshold() if block_threshold is None else block_threshold
+    return _threshold("WARN_THRESHOLD", "warn_threshold", min(0.55, block * 0.85), upper=block)
 
 
 class Config:
@@ -36,9 +58,8 @@ class Config:
     MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
 
     # ML detection
-    AGGRESSION_THRESHOLD = float(
-        os.getenv("AGGRESSION_THRESHOLD", str(_trained_aggression_threshold()))
-    )
+    AGGRESSION_THRESHOLD = get_default_threshold()
+    WARN_THRESHOLD = get_default_warn_threshold(AGGRESSION_THRESHOLD)
 
     # Bind to the LAN by default for the phone browser workflow; set HOST=127.0.0.1
     # when the app should only be reachable from this computer.

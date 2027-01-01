@@ -1,89 +1,30 @@
-import json
+import logging
 import os
 import re
+from functools import cache
+
 import joblib
 
 from text_preprocessing import (
+    normalize_forms,
     normalize_for_keywords_double,
     normalize_for_keywords_single,
     preprocess_for_ml,
 )
 
-try:
-    from dotenv import load_dotenv
-except ImportError:  # pragma: no cover - optional fallback if dotenv missing
-    load_dotenv = None
+from config import Config, get_default_threshold, get_default_warn_threshold
 
 
 # =========================================================
 # CONFIGURATION
 # =========================================================
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_FILE = os.path.join(BASE_DIR, "model", "model.pkl")
-VECTORIZER_FILE = os.path.join(BASE_DIR, "model", "vectorizer.pkl")
-CATEGORY_MODEL_FILE = os.path.join(BASE_DIR, "model", "category_model.pkl")
-METADATA_FILE = os.path.join(BASE_DIR, "model", "model_metadata.json")
-DEFAULT_FALLBACK_THRESHOLD = 0.65
-DEFAULT_FALLBACK_WARN_THRESHOLD = 0.55
+MODEL_FILE = Config.MODEL_PATH
+VECTORIZER_FILE = Config.VECTORIZER_PATH
+CATEGORY_MODEL_FILE = os.path.join(Config.MODEL_DIR, "category_model.pkl")
 HIGH_SEVERITY_SUBTYPES = {"hate_speech", "threat", "sexual"}
-
-def get_default_threshold():
-    """Return AGGRESSION_THRESHOLD from .env if set, else calibrated model_metadata.json threshold."""
-    if load_dotenv is not None:
-        load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
-
-    env_value = os.getenv("AGGRESSION_THRESHOLD")
-    if env_value is not None and str(env_value).strip() != "":
-        try:
-            threshold = float(env_value)
-            if 0.0 < threshold < 1.0:
-                return threshold
-        except (ValueError, TypeError):
-            pass
-
-    try:
-        with open(METADATA_FILE, encoding="utf-8") as metadata_file:
-            threshold = float(json.load(metadata_file).get("threshold", DEFAULT_FALLBACK_THRESHOLD))
-        if 0.0 < threshold < 1.0:
-            return threshold
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        pass
-
-    return DEFAULT_FALLBACK_THRESHOLD
-
-
-def get_default_warn_threshold(block_threshold=None):
-    """Return WARN_THRESHOLD from .env if set, else model_metadata.json warn_threshold."""
-    if load_dotenv is not None:
-        load_dotenv(os.path.join(BASE_DIR, ".env"), override=False)
-
-    env_value = os.getenv("WARN_THRESHOLD")
-    if env_value is not None and str(env_value).strip() != "":
-        try:
-            threshold = float(env_value)
-            if 0.0 < threshold < 1.0:
-                return threshold
-        except (ValueError, TypeError):
-            pass
-
-    try:
-        with open(METADATA_FILE, encoding="utf-8") as metadata_file:
-            threshold = float(
-                json.load(metadata_file).get("warn_threshold", DEFAULT_FALLBACK_WARN_THRESHOLD)
-            )
-        if 0.0 < threshold < 1.0:
-            return threshold
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        pass
-
-    bt = block_threshold if block_threshold is not None else DEFAULT_FALLBACK_THRESHOLD
-    return max(0.35, min(DEFAULT_FALLBACK_WARN_THRESHOLD, float(bt) - 0.10))
-
-
-# ML decision thresholds resolved from .env or model_metadata.json
-ML_THRESHOLD = get_default_threshold()
-WARN_THRESHOLD = get_default_warn_threshold(ML_THRESHOLD)
+ML_THRESHOLD = Config.AGGRESSION_THRESHOLD
+WARN_THRESHOLD = Config.WARN_THRESHOLD
 
 
 # =========================================================
@@ -151,14 +92,35 @@ SEVERE_THREAT_PHRASES = [
     "break your bones",
 ]
 
-# Safe everyday idioms containing "kill yourself" (e.g., "don't kill yourself working late").
-_SAFE_SELF_HARM_IDIOM_RE = re.compile(
-    r"\b(?:dont|do\s+not|never)\s+kill\s+yourself\s+"
-    r"(?:working|studying|trying|over|running|cleaning|stressing|worrying|lifting|fixing)\b"
+# Mask just the negated instruction. Keep checking any remaining clauses.
+_NEGATED_HARM_RE = re.compile(
+    r"\b(?:dont|do not|never) (?:kil{1,2} yourself|drink bleach|play in traf{1,2}ic|"
+    r"jump of{1,2} a (?:bridge|clif{1,2})|commit suicide|"
+    r"want to (?:kil{1,2}|hurt) you)\b"
+)
+_DIRECT_THREAT_RE = re.compile(
+    r"\b(?:i wil{1,2}|il{1,2}|(?:i am|im) (?:going to|gonna)) "
+    r"(?:(?:kil{1,2}|murder|hurt|stab) (?:you|u)|beat (?:you|u) up|"
+    r"sho{1,2}t (?:you|u)(?! (?:an? )?(?:email|mes{1,2}age|text|link|dm|note)\b))\b"
 )
 
 # Full-message benign educational / reporting references (teammate safety guard)
 BENIGN_REFERENCE_PATTERNS = [
+    # Identity words alone and short self-descriptions are not abuse. Only
+    # match a whole statement so an accompanying attack is still evaluated.
+    re.compile(
+        r"(?:(?:i am|im) (?:an? )?)?"
+        r"(?:muslims?|christians?|hindus?|jewish|jews?|buddhists?|sikhs?|atheists?|"
+        r"black|white|asian|gay|lesbian|bisexual|straight|transgender|nonbinary|disabled)"
+        r"(?: student| man| woman| person)?"
+    ),
+    # Narrow, complete reassurances and requests to stop abuse. A second clause
+    # must still go through the normal threat and direct-abuse checks.
+    re.compile(r"(?:you are|youre) (?:not|never) (?:worthless|stupid|dumb|useless|an idiot|a loser|a fool)"),
+    re.compile(
+        r"(?:please )?(?:(?:dont|do not) call|stop calling) (?:me|him|her|them) "
+        r"(?:an? )?(?:idiot|loser|fool|moron|asshole|bitch|stupid)"
+    ),
     re.compile(r"^(?:the )?(?:word|term) \w+ appears in the dictionary$"),
     re.compile(r"^dont tell (?:him|her|them|me|anyone|[a-z]+) to shut up let (?:him|her|them|me|[a-z]+) finish$"),
     re.compile(r"^(?:he|she|they|someone) told me fuck you but i walked away$"),
@@ -181,7 +143,7 @@ AGGRESSIVE_PHRASES = SEVERE_THREAT_PHRASES
 # Standalone profanity ("fucking incredible") is excluded.
 # =========================================================
 
-# Coded / algospeak self-harm and severe harassment (Stage 1, zero false positives on normal idioms)
+# Coded self-harm and severe harassment phrases (Stage 1)
 CODED_SEVERE_THREAT_PHRASES = [
     "unalive yourself",
     "commit not alive",
@@ -228,6 +190,8 @@ COMPACT_SEVERE_THREAT_TARGETS = (
     "stopbreathing",
     "sleepforever",
     "iwillkillyou",
+    "iwillkillu",
+    "illkillu",
     "goingtokillyou",
     "gonnakillyou",
     "godie",
@@ -298,7 +262,7 @@ DIRECT_ABUSE_PATTERNS = [
     re.compile(
         r"\b(?:you\s+are|youre|you\s+are\s+being|youre\s+being|ur|u\s+r|u\s+are|ura|y0u\s+r)\s+"
         r"(?:(?:so|such|a|an|just|really|being|completely|totally|very|right|proper|complete|total|useless)\s+){0,3}"
-        r"(?:stupid|idiot|moron|prat|twat|pillock|muppet|loser|dumb|dum|dumbass|bitch|asshole|arsehole|worthless|pathetic|useless|trash|garbage|clown|emoclown|emopoop|fucker|motherfucker)\b"
+        r"(?:stupid|idiot|moron|fool|jerk|prat|twat|pillock|muppet|loser|dumb|dum|dumbass|bitch|asshole|arsehole|worthless|pathetic|useless|trash|garbage|clown|emoclown|emopoop|fucker|motherfucker)\b"
     ),
     # Direct "you/u <insult>" without verb ("you stupid", "u idiot", "ur loser")
     re.compile(
@@ -317,7 +281,8 @@ DIRECT_ABUSE_PATTERNS = [
     re.compile(r"\bgo\s+cry\s+(?:somewhere\s+else|in\s+a\s+corner)\b"),
     re.compile(r"\bstop\s+wasting\s+(?:everyone'?s|everyones|our)\s+time\b"),
     re.compile(r"\bdo\s+you\s+(?:even\s+)?have\s+(?:a\s+)?brain\b|\byour\s+head\s+is\s+empty\b"),
-    re.compile(r"\bdelete\s+the\s+game\b"),
+    re.compile(r"^(?:just |go )?delete the game(?: already| loser)?$"),
+    re.compile(r"\b(?:youre|you are|u r) (?:a )?(?:complete failure|piece of trash)\b"),
     # Direct "shut up you / shut up <insult>"
     re.compile(
         r"\bshut\s*up\s+(?:you\b|ya\b|your\b|idiot\b|moron\b|loser\b|stupid\b|bitch\b|asshole\b)"
@@ -395,7 +360,7 @@ _RUNTIME_EVASION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 _REPORTING_PREFIX_RE = re.compile(
     r"(?:^|\b)(?:"
     r"(?:he|she|they|someone|somebody|a\s+guy|a\s+girl|the\s+guy|the\s+girl|my\s+\w+|this\s+guy|that\s+guy)\s+"
-    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)"
+    r"(?:told|said|cal{1,2}ed|texted|mes{1,2}aged|yel{1,2}ed|shouted|wrote)"
     r"(?:\s+(?:me|us|him|her|them))?(?:\s+(?:a|an|that|im|i\s+am))?"
     r")\s*$"
 )
@@ -406,7 +371,7 @@ _META_WORD_PREFIX_RE = re.compile(r"(?:^|\b)(?:the\s+word|the\s+phrase)\s*$")
 _REPORTED_SPEECH_LEAD_RE = re.compile(
     r"^(?:"
     r"(?:he|she|they|someone|somebody|a\s+guy|a\s+girl|the\s+guy|the\s+girl|my\s+\w+|this\s+guy|that\s+guy)\s+"
-    r"(?:told|said|called|texted|messaged|yelled|shouted|wrote)(?:\s+(?:me|us))?"
+    r"(?:told|said|cal{1,2}ed|texted|mes{1,2}aged|yel{1,2}ed|shouted|wrote)(?:\s+(?:me|us))?"
     r"|the\s+word\b"
     r"|the\s+phrase\b"
     r")"
@@ -418,22 +383,23 @@ REPORTED_SPEECH_THRESHOLD_MARGIN = 0.05
 # LOAD MODEL
 # =========================================================
 
-print("Loading CyberGuard ML model...")
-
-model = joblib.load(MODEL_FILE)
-vectorizer = joblib.load(VECTORIZER_FILE)
-category_model = None
-if os.path.exists(CATEGORY_MODEL_FILE):
-    try:
-        category_model = joblib.load(CATEGORY_MODEL_FILE)
-    except Exception:
-        category_model = None
-
-print("CyberGuard ML model loaded successfully.")
+@cache
+def load_models():
+    """Allow rule calibration during training before any model files exist."""
+    model = joblib.load(MODEL_FILE)
+    vectorizer = joblib.load(VECTORIZER_FILE)
+    category_model = None
+    if os.path.exists(CATEGORY_MODEL_FILE):
+        try:
+            category_model = joblib.load(CATEGORY_MODEL_FILE)
+        except Exception:
+            logging.getLogger(__name__).warning("Optional subtype model unavailable", exc_info=True)
+    return model, vectorizer, category_model
 
 
 def _predict_subtype(text_vector):
     """Predict granular abuse subtype using the shared vectorizer (flagged messages only)."""
+    _, _, category_model = load_models()
     if category_model is None:
         return None
     try:
@@ -483,9 +449,21 @@ def _runtime_deevade(text):
     return value
 
 
-def _compact_alpha(text):
-    """Strip whitespace to catch partial-space evasion (e.g. 'k i ll yourself')."""
-    return re.sub(r"[^a-z]", "", text)
+def _compact_pattern(targets):
+    """Allow spaces inside a target, but never consume part of an unrelated word."""
+    alternatives = [r"\s*".join(map(re.escape, target)) for target in targets]
+    return re.compile(r"\b(?:" + "|".join(alternatives) + r")\b")
+
+
+_DIRECT_PHRASE_PATTERNS = [
+    (phrase, re.compile(r"\b" + re.escape(phrase) + r"\b"))
+    for phrase in (*DIRECT_ABUSE_PHRASES, *_MULTILINGUAL_ABUSE_PHRASES)
+]
+_COMPACT_SEVERE_RE = _compact_pattern(COMPACT_SEVERE_THREAT_TARGETS)
+_COMPACT_DIRECT_RE = _compact_pattern(COMPACT_DIRECT_ABUSE_TARGETS)
+_SEVERE_RE = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, SEVERE_THREAT_PHRASES + CODED_SEVERE_THREAT_PHRASES)) + r")\b"
+)
 
 
 # =========================================================
@@ -493,44 +471,27 @@ def _compact_alpha(text):
 # =========================================================
 def check_aggressive_phrase(text):
     """Match direct, indirect, coded, and compact severe threats/self-harm."""
-    evaded = _runtime_deevade(text)
-    normalized_single = normalize_text(evaded)
-    normalized_double = _normalize_text_double(evaded)
+    return _match_threat(normalize_forms(_runtime_deevade(text)))
 
-    # Exempt clearly benign idioms like "don't kill yourself working late tonight".
-    if _SAFE_SELF_HARM_IDIOM_RE.search(normalized_double):
-        scrubbed_double = _SAFE_SELF_HARM_IDIOM_RE.sub(" ", normalized_double)
-        scrubbed_single = re.sub(
-            r"\b(?:dont|do\s+not|never)\s+kil\s+yourself\s+"
-            r"(?:working|studying|trying|over|runing|cleaning|stresing|worying|lifting|fixing)\b",
-            " ",
-            normalized_single,
-        )
-    else:
-        scrubbed_double = normalized_double
-        scrubbed_single = normalized_single
 
-    for phrase in SEVERE_THREAT_PHRASES:
-        pattern = r"\b" + re.escape(phrase) + r"\b"
-        if re.search(pattern, scrubbed_single) or re.search(pattern, scrubbed_double):
-            return True, phrase
-
-    for phrase in CODED_SEVERE_THREAT_PHRASES:
-        pattern = r"\b" + re.escape(phrase) + r"\b"
-        if re.search(pattern, scrubbed_single) or re.search(pattern, scrubbed_double):
-            return True, phrase
-
-    # Catch partial-space evasion on long unambiguous threats (only after idiom scrub).
-    compact = _compact_alpha(scrubbed_double)
-    for target in COMPACT_SEVERE_THREAT_TARGETS:
-        if target in compact:
-            return True, target
+def _match_threat(forms):
+    for normalized in dict.fromkeys((forms.double, forms.single)):
+        scrubbed = _NEGATED_HARM_RE.sub(" ", normalized)
+        match = _SEVERE_RE.search(scrubbed) or _DIRECT_THREAT_RE.search(scrubbed)
+        if match:
+            return True, match.group()
+        compact = _COMPACT_SEVERE_RE.search(scrubbed)
+        if compact:
+            return True, compact.group().replace(" ", "")
 
     return False, None
 
 
 def is_benign_reference(text):
-    normalized = normalize_text(text)
+    return _is_benign(preprocess_for_ml(text))
+
+
+def _is_benign(normalized):
     return any(pattern.fullmatch(normalized) for pattern in BENIGN_REFERENCE_PATTERNS)
 
 
@@ -566,23 +527,17 @@ def _reconstruct_split_words(normalized_text):
 
 def check_direct_abuse(text):
     """Match directed insults, standalone slurs, emoji abuse, compact evasion, and Hinglish/Tenglish slurs."""
-    evaded = _runtime_deevade(text)
-    base_candidates = [preprocess_for_ml(evaded), normalize_text(evaded)]
-    candidates = []
-    for cand in base_candidates:
-        if cand:
-            candidates.append(cand)
-            reconstructed = _reconstruct_split_words(cand)
-            if reconstructed and reconstructed != cand:
-                candidates.append(reconstructed)
-    seen = set()
-    unique_candidates = []
-    for cand in candidates:
-        if cand and cand not in seen:
-            seen.add(cand)
-            unique_candidates.append(cand)
+    return _match_direct_abuse(normalize_forms(_runtime_deevade(text)))
 
-    for normalized in unique_candidates:
+
+def _match_direct_abuse(forms):
+    candidates = {}
+    for candidate in dict.fromkeys((forms.ml, forms.single)):
+        if candidate:
+            candidates[candidate] = None
+            candidates[_reconstruct_split_words(candidate)] = None
+
+    for normalized in candidates:
         if normalized in STANDALONE_ABUSIVE_WORDS:
             return True, normalized
 
@@ -595,8 +550,7 @@ def check_direct_abuse(text):
             if combo.issubset(tokens):
                 return True, label
 
-        for phrase in DIRECT_ABUSE_PHRASES:
-            pattern = re.compile(r"\b" + re.escape(phrase) + r"\b")
+        for phrase, pattern in _DIRECT_PHRASE_PATTERNS:
             for match in pattern.finditer(normalized):
                 if not _is_preceded_by_reporting_frame(normalized, match.start(), phrase):
                     return True, phrase
@@ -607,24 +561,15 @@ def check_direct_abuse(text):
             for match in pattern.finditer(normalized):
                 return True, match.group(0)
 
-        for phrase in _MULTILINGUAL_ABUSE_PHRASES:
-            pattern = re.compile(r"\b" + re.escape(phrase) + r"\b")
-            for match in pattern.finditer(normalized):
-                if not _is_preceded_by_reporting_frame(normalized, match.start(), phrase):
-                    return True, phrase
-
         for match in _MULTILINGUAL_ABUSE_RE.finditer(normalized):
             matched_word = match.group(1)
             if not _is_preceded_by_reporting_frame(normalized, match.start(), matched_word):
                 return True, matched_word
 
-        # Catch partial-space evasion on long unambiguous direct abuse ("fu ck yo u").
-        # Only skip if the whole message is explicitly framed as reported speech.
-        if not _REPORTED_SPEECH_LEAD_RE.search(normalized):
-            compact = _compact_alpha(normalized)
-            for target in COMPACT_DIRECT_ABUSE_TARGETS:
-                if target in compact:
-                    return True, target
+        # Apply the exemption to the quoted match only. A later attack still counts.
+        for match in _COMPACT_DIRECT_RE.finditer(normalized):
+            if not _is_preceded_by_reporting_frame(normalized, match.start(), match.group()):
+                return True, match.group().replace(" ", "")
 
     return False, None
 
@@ -659,7 +604,8 @@ def check_conversation_context(text, recent_messages=None):
                 break
             trailing_short.append(prev_text)
             combined = " ".join(reversed(trailing_short)) + f" {text}"
-            found_severe, phrase_severe = check_aggressive_phrase(combined)
+            forms = normalize_forms(_runtime_deevade(combined))
+            found_severe, phrase_severe = _match_threat(forms)
             if found_severe:
                 return {
                     "label": "AGGRESSIVE",
@@ -677,7 +623,7 @@ def check_conversation_context(text, recent_messages=None):
                         f"or self-harm phrase ('{phrase_severe}')."
                     ),
                 }
-            found_direct, match_direct = check_direct_abuse(combined)
+            found_direct, match_direct = _match_direct_abuse(forms)
             if found_direct:
                 return {
                     "label": "AGGRESSIVE",
@@ -722,13 +668,7 @@ def check_conversation_context(text, recent_messages=None):
 # MAIN AGGRESSION DETECTOR
 # =========================================================
 
-def predict_aggression(text, threshold=None, warn_threshold=None, recent_messages=None):
-
-    if threshold is None:
-        threshold = get_default_threshold()
-    if warn_threshold is None:
-        warn_threshold = get_default_warn_threshold(threshold)
-
+def _rule_decision(text, forms, cleaned_for_ml, recent_messages=None):
     # -----------------------------------------------------
     # Empty message
     # -----------------------------------------------------
@@ -747,9 +687,8 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
             "explanation": "Allowed: empty message.",
         }
 
-    # Allow a small set of unambiguous reporting/educational contexts before
-    # lexical rules run; the patterns are full-message matches, not substrings.
-    if is_benign_reference(text):
+    # Exempt neutral statements only when the pattern covers the whole message.
+    if _is_benign(cleaned_for_ml):
         return {
             "label": "SAFE",
             "blocked": False,
@@ -759,7 +698,7 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
             "method": "benign_context",
             "category": "SAFE",
             "reason": "benign_context",
-            "explanation": "Allowed: benign reporting or educational reference.",
+            "explanation": "Allowed: neutral or supportive context.",
         }
 
 
@@ -768,7 +707,7 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
     # Unambiguous severe threats, coded self-harm & stalking (no bypass)
     # -----------------------------------------------------
 
-    found, phrase = check_aggressive_phrase(text)
+    found, phrase = _match_threat(forms)
 
     if found:
 
@@ -794,7 +733,7 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
     # Targeted direct abuse, hostile emojis & Hinglish/Tenglish slurs
     # -----------------------------------------------------
 
-    direct_found, direct_match = check_direct_abuse(text)
+    direct_found, direct_match = _match_direct_abuse(forms)
 
     if direct_found:
 
@@ -820,18 +759,49 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
     # Multi-turn conversation context & escalation (optional)
     # -----------------------------------------------------
 
-    ctx_result = check_conversation_context(text, recent_messages=recent_messages)
-    if ctx_result is not None:
-        return ctx_result
+    return check_conversation_context(text, recent_messages=recent_messages)
 
 
-    # -----------------------------------------------------
-    # STEP 2
-    # ML prediction (exact same preprocess_for_ml used during training)
-    # -----------------------------------------------------
+def _prepare_message(text):
+    evaded = _runtime_deevade(text)
+    forms = normalize_forms(evaded)
+    # Extra wildcard substitutions are for rules only. Keep training and serving aligned.
+    cleaned_for_ml = forms.ml if evaded == text else preprocess_for_ml(text)
+    return forms, cleaned_for_ml
 
-    cleaned_for_ml = preprocess_for_ml(text)
 
+def _decision_score(cleaned, probability):
+    """Apply the reporting margin only to decisions. Keep the original ML probability for display."""
+    if _REPORTED_SPEECH_LEAD_RE.search(cleaned):
+        return max(0.0, probability - REPORTED_SPEECH_THRESHOLD_MARGIN)
+    return probability
+
+
+def runtime_validation_score(text, probability):
+    """Replay the policy on a raw validation row and an out-of-sample ML probability.
+
+    A fixed rule decision always wins, independently of the threshold in (0, 1).
+    The resulting score is for threshold selection only, never a confidence estimate.
+    """
+    forms, cleaned = _prepare_message(text)
+    result = _rule_decision(text, forms, cleaned)
+    if result is not None:
+        return float(result["blocked"])
+    return _decision_score(cleaned, probability)
+
+
+def predict_aggression(text, threshold=None, warn_threshold=None, recent_messages=None):
+
+    threshold = ML_THRESHOLD if threshold is None else float(threshold)
+    if warn_threshold is None:
+        warn_threshold = WARN_THRESHOLD if WARN_THRESHOLD < threshold else 0.85 * threshold
+
+    forms, cleaned_for_ml = _prepare_message(text)
+    rule = _rule_decision(text, forms, cleaned_for_ml, recent_messages)
+    if rule is not None:
+        return rule
+
+    model, vectorizer, _ = load_models()
     text_vector = vectorizer.transform([
         cleaned_for_ml if cleaned_for_ml else str(text).lower()
     ])
@@ -855,18 +825,11 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
 
 
     # -----------------------------------------------------
-    # STEP 3
     # 3-tier ML thresholding (with conservative margin for framed reported speech)
     # -----------------------------------------------------
 
-    is_reported = bool(_REPORTED_SPEECH_LEAD_RE.search(cleaned_for_ml))
-    effective_threshold = float(threshold)
-    effective_warn = float(warn_threshold)
-    if is_reported:
-        effective_threshold = min(0.98, effective_threshold + REPORTED_SPEECH_THRESHOLD_MARGIN)
-        effective_warn = min(effective_threshold, effective_warn + REPORTED_SPEECH_THRESHOLD_MARGIN)
-
-    if aggressive_probability >= effective_threshold:
+    score = _decision_score(cleaned_for_ml, aggressive_probability)
+    if score >= threshold:
         subtype = _predict_subtype(text_vector)
         severity = "HIGH" if subtype in HIGH_SEVERITY_SUBTYPES else "MEDIUM"
         return {
@@ -885,7 +848,7 @@ def predict_aggression(text, threshold=None, warn_threshold=None, recent_message
             ),
         }
 
-    if aggressive_probability >= effective_warn:
+    if score >= float(warn_threshold):
         subtype = _predict_subtype(text_vector)
         return {
             "label": "SAFE",
