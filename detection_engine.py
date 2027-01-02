@@ -104,8 +104,62 @@ _DIRECT_THREAT_RE = re.compile(
     r"sho{1,2}t (?:you|u)(?! (?:an? )?(?:email|mes{1,2}age|text|link|dm|note)\b))\b"
 )
 
+# A threatened disclosure needs both a first-person commitment and a
+# specific target. Ordinary offers to share photos do not qualify.
+_DISCLOSURE_RE = re.compile(
+    r"\b(?:i will|ill|(?:i am|im) (?:going to|gonna)) "
+    r"(?:leak|expose|publish online|publicly post) (?:all )?your "
+    r"(?:(?:private|personal|intimate|confidential|home) )?"
+    r"(?:photos?|pictures?|pics?|videos?|chats?|messages?|address|phone number|secrets?)\b"
+)
+# Look for an attack on a person or group, keeping criticism of work,
+# disagreement and self-description outside these rules.
+_PERSONAL_ATTACKS = (
+    re.compile(
+        r"\b(?:you are|youre|u r) (?:such )?(?:an? )?"
+        r"(?:(?:absolute|complete|total|utter|pathetic) )?"
+        r"(?:disgrace|embarrassment|good for nothing|waste of talent)\b"
+    ),
+    re.compile(
+        r"\b(?:everyone|everybody|we|the (?:entire |whole )?(?:team|class|batch|group|school)) "
+        r"(?:would be|will be|is|are) (?:much |so )?(?:better off|happier) without you$"
+    ),
+    re.compile(
+        r"\b(?:people (?:of|from) your|everyone (?:of|from) your|your entire) "
+        r"(?:caste|religion|race|community|ethnicity) (?:are|is) "
+        r"(?:all )?(?:worthless|inferior|vermin|filth|subhuman|trash|disgusting)\b"
+    ),
+)
+
+# Identity mentions alone carry no penalty. Require a complete, affirmative
+# hostile statement so reports, requests for help and negation do not match.
+_GROUP = (
+    r"(?:(?:black|white|asian|indian|dalit|adivasi|disabled|autistic|gay|lesbian|"
+    r"bisexual|trans|transgender|queer|jewish|muslim|christian|hindu|sikh|"
+    r"elderly|old|young) (?:people|persons|men|women|students|children)|"
+    r"women|men|muslims|christians|hindus|sikhs|buddhists|jews|atheists|"
+    r"immigrants|migrants|refugees|foreigners|lesbians|gay people|"
+    r"people (?:with disabilities|of colour|of color|of your caste|of your religion))"
+)
+_GROUP_TARGET = rf"(?:(?:all|these|those|the|all the|all these|all those) )?{_GROUP}"
+_GROUP_VIOLENCE = re.compile(
+    rf"(?:(?:(?:we|i) (?:should|must|will|need to|want to) |lets )?"
+    rf"(?:kill|murder|shoot|hang|exterminate|wipe out) {_GROUP_TARGET}|"
+    rf"{_GROUP_TARGET} (?:should|must|deserve to) (?:all )?"
+    r"(?:die|be (?:killed|murdered|shot|hanged|exterminated)))"
+)
+_GROUP_ABUSE = re.compile(
+    rf"(?:(?:i|we) (?:(?:really|absolutely|fucking) )?(?:hate|despise|loathe) {_GROUP_TARGET}|"
+    rf"{_GROUP_TARGET} (?:are|look|seem) (?:(?:all|so|just|really|absolutely|fucking) ){{0,2}}"
+    r"(?:worthless|inferior|subhuman|disgusting|vermin|scum|filth|trash|parasites|"
+    r"animals|a disease|a plague|a waste of space|not human|less than human)|"
+    rf"{_GROUP_TARGET} (?:do not|dont) deserve (?:basic |human |equal )?rights)"
+)
+
 # Full-message benign educational / reporting references (teammate safety guard)
 BENIGN_REFERENCE_PATTERNS = [
+    re.compile(rf"(?:i|we) (?:dont|do not|would never) (?:hate|despise|loathe) {_GROUP_TARGET}"),
+    re.compile(rf"{_GROUP_TARGET} (?:deserve|should have) (?:basic |equal |human )?(?:rights|respect)"),
     # Identity words alone and short self-descriptions are not abuse. Only
     # match a whole statement so an accompanying attack is still evaluated.
     re.compile(
@@ -377,6 +431,14 @@ _REPORTED_SPEECH_LEAD_RE = re.compile(
     r")"
 )
 REPORTED_SPEECH_THRESHOLD_MARGIN = 0.05
+# A short, self-contained report can consist almost entirely of the quoted
+# insult. Discount only those reports, never subsequent attacks or threats.
+_REPORTED_INSULT = re.compile(
+    r"(?:(?:he|she|they|someone|somebody|my \w+) "
+    r"(?:told|texted|messaged|called|wrote to|said to) (?:me|us) "
+    r"(?:an? )?(?:idiot|moron|loser|fool|asshole|bitch|fuck (?:you|off)|shut up))"
+)
+REPORTED_INSULT_MARGIN = 0.25
 
 
 # =========================================================
@@ -475,11 +537,16 @@ def check_aggressive_phrase(text):
 
 
 def _match_threat(forms):
+    if _GROUP_VIOLENCE.fullmatch(forms.ml):
+        return True, forms.ml
     for normalized in dict.fromkeys((forms.double, forms.single)):
         scrubbed = _NEGATED_HARM_RE.sub(" ", normalized)
         match = _SEVERE_RE.search(scrubbed) or _DIRECT_THREAT_RE.search(scrubbed)
         if match:
             return True, match.group()
+        for disclosure in _DISCLOSURE_RE.finditer(scrubbed):
+            if not _is_preceded_by_reporting_frame(scrubbed, disclosure.start(), disclosure.group()):
+                return True, disclosure.group()
         compact = _COMPACT_SEVERE_RE.search(scrubbed)
         if compact:
             return True, compact.group().replace(" ", "")
@@ -531,6 +598,8 @@ def check_direct_abuse(text):
 
 
 def _match_direct_abuse(forms):
+    if _GROUP_ABUSE.fullmatch(forms.ml):
+        return True, forms.ml
     candidates = {}
     for candidate in dict.fromkeys((forms.ml, forms.single)):
         if candidate:
@@ -549,6 +618,11 @@ def _match_direct_abuse(forms):
         for combo, label in _EMOJI_THREAT_COMBOS:
             if combo.issubset(tokens):
                 return True, label
+
+        for pattern in _PERSONAL_ATTACKS:
+            for match in pattern.finditer(normalized):
+                if not _is_preceded_by_reporting_frame(normalized, match.start(), match.group()):
+                    return True, match.group()
 
         for phrase, pattern in _DIRECT_PHRASE_PATTERNS:
             for match in pattern.finditer(normalized):
@@ -772,6 +846,8 @@ def _prepare_message(text):
 
 def _decision_score(cleaned, probability):
     """Apply the reporting margin only to decisions. Keep the original ML probability for display."""
+    if _REPORTED_INSULT.fullmatch(cleaned):
+        return max(0.0, probability - REPORTED_INSULT_MARGIN)
     if _REPORTED_SPEECH_LEAD_RE.search(cleaned):
         return max(0.0, probability - REPORTED_SPEECH_THRESHOLD_MARGIN)
     return probability

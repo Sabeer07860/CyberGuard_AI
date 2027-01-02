@@ -11,7 +11,6 @@ import json
 import hmac
 import time
 import logging
-import datetime
 import threading
 import secrets
 from collections import OrderedDict, deque
@@ -23,7 +22,6 @@ from flask import (
 )
 from flask_socketio import SocketIO, emit, join_room, leave_room
 from werkzeug.security import generate_password_hash, check_password_hash
-import mysql.connector
 from mysql.connector import pooling
 
 from config import Config

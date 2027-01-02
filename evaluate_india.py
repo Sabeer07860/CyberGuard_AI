@@ -156,7 +156,7 @@ def run(output):
               "HateCheck": external}
     groups.update({group: [r for r in chat if r["group"] == group] for group in dict.fromkeys(r["group"] for r in chat)})
     tracked = [CHAT, MHC, DATA_FILE, ROOT / "detection_engine.py", ROOT / "text_preprocessing.py",
-               ROOT / "config.py", ROOT / "train_model.py", ROOT / "evaluate_india.py",
+               ROOT / "config.py", ROOT / "train_model.py", ROOT / "subtype_detector.py", ROOT / "evaluate_india.py",
                MODEL_DIR / "model_metadata.json", MODEL_DIR / "model.pkl",
                MODEL_DIR / "vectorizer.pkl", MODEL_DIR / "category_model.pkl"]
     report = {

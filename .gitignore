@@ -42,3 +42,5 @@ htmlcov/
 README.pdf
 # Generated diagnostic results
 /india_results/
+/model/backups/
+/model/candidate/

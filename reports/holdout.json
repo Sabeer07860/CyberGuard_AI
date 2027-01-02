@@ -1,0 +1,109 @@
+{
+  "n": 13705,
+  "random_state": 42,
+  "order": [
+    "safe",
+    "aggressive"
+  ],
+  "warning_counts_as": "delivered",
+  "history": false,
+  "previous": {
+    "commit": "c1bf44c",
+    "classifier": {
+      "threshold": 0.83,
+      "accuracy": 0.9054,
+      "precision": 0.9866,
+      "recall": 0.8927,
+      "f1": 0.9373,
+      "roc_auc": 0.974,
+      "pr_auc": 0.9929,
+      "brier_score": 0.05,
+      "ece": 0.0141,
+      "false_positive_rate": 0.0464,
+      "confusion_matrix": [
+        [
+          2714,
+          132
+        ],
+        [
+          1165,
+          9694
+        ]
+      ]
+    },
+    "policy": {
+      "accuracy": 0.9022,
+      "precision": 0.986,
+      "recall": 0.8892,
+      "f1": 0.9351,
+      "false_positive_rate": 0.0481,
+      "confusion_matrix": [
+        [
+          2709,
+          137
+        ],
+        [
+          1203,
+          9656
+        ]
+      ],
+      "warnings": 650,
+      "threshold": 0.84,
+      "warn_threshold": 0.665
+    }
+  },
+  "updated": {
+    "classifier": {
+      "threshold": 0.77,
+      "accuracy": 0.9213,
+      "precision": 0.9871,
+      "recall": 0.9126,
+      "f1": 0.9484,
+      "roc_auc": 0.9778,
+      "pr_auc": 0.9941,
+      "brier_score": 0.046,
+      "ece": 0.0099,
+      "false_positive_rate": 0.0457,
+      "true_negative": 2716,
+      "false_positive": 130,
+      "false_negative": 949,
+      "true_positive": 9910,
+      "confusion_matrix": [
+        [
+          2716,
+          130
+        ],
+        [
+          949,
+          9910
+        ]
+      ]
+    },
+    "policy": {
+      "accuracy": 0.9201,
+      "precision": 0.9859,
+      "recall": 0.9122,
+      "f1": 0.9476,
+      "false_positive_rate": 0.0499,
+      "confusion_matrix": [
+        [
+          2704,
+          142
+        ],
+        [
+          953,
+          9906
+        ]
+      ],
+      "warnings": 546,
+      "threshold": 0.775,
+      "warn_threshold": 0.545
+    }
+  },
+  "checks": {
+    "matches_training_report": true,
+    "routing_cases_passed": 49,
+    "demo_cases_passed": 47,
+    "unit_tests_passed": 33
+  }
+}

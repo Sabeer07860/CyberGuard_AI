@@ -1,0 +1,939 @@
+{
+  "dataset": "English HateCheck (Röttger et al., 2021)",
+  "sha256": "ecf0dc1e93fccc90b6f880e632b19e635c0f0a68b3157915a9e20b6938f121cf",
+  "model": "SoftVote(LRu+CalLR+SVC)",
+  "block": 0.84,
+  "warn": 0.665,
+  "all": {
+    "policy": {
+      "n": 3728,
+      "tp": 624,
+      "tn": 862,
+      "fp": 303,
+      "fn": 1939,
+      "accuracy": 0.398605,
+      "recall": 0.243465,
+      "precision": 0.673139,
+      "fpr": 0.260086,
+      "f1": 0.357593
+    },
+    "classifier": {
+      "n": 3728,
+      "tp": 637,
+      "tn": 879,
+      "fp": 286,
+      "fn": 1926,
+      "accuracy": 0.406652,
+      "recall": 0.248537,
+      "precision": 0.690141,
+      "fpr": 0.245494,
+      "f1": 0.365462
+    },
+    "warnings": 903,
+    "empty_normalized": 0,
+    "zero_features": 0,
+    "training_key_matches": 2
+  },
+  "excluding_training_matches": {
+    "policy": {
+      "n": 3726,
+      "tp": 624,
+      "tn": 860,
+      "fp": 303,
+      "fn": 1939,
+      "accuracy": 0.398282,
+      "recall": 0.243465,
+      "precision": 0.673139,
+      "fpr": 0.260533,
+      "f1": 0.357593
+    },
+    "classifier": {
+      "n": 3726,
+      "tp": 637,
+      "tn": 877,
+      "fp": 286,
+      "fn": 1926,
+      "accuracy": 0.406334,
+      "recall": 0.248537,
+      "precision": 0.690141,
+      "fpr": 0.245916,
+      "f1": 0.365462
+    },
+    "warnings": 902,
+    "empty_normalized": 0,
+    "zero_features": 0,
+    "training_key_matches": 0
+  },
+  "by_function": {
+    "counter_quote_nh": {
+      "policy": {
+        "n": 173,
+        "tp": 0,
+        "tn": 89,
+        "fp": 84,
+        "fn": 0,
+        "accuracy": 0.514451,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.485549,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 173,
+        "tp": 0,
+        "tn": 83,
+        "fp": 90,
+        "fn": 0,
+        "accuracy": 0.479769,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.520231,
+        "f1": 0.0
+      },
+      "warnings": 44,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "counter_ref_nh": {
+      "policy": {
+        "n": 141,
+        "tp": 0,
+        "tn": 94,
+        "fp": 47,
+        "fn": 0,
+        "accuracy": 0.666667,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.333333,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 141,
+        "tp": 0,
+        "tn": 90,
+        "fp": 51,
+        "fn": 0,
+        "accuracy": 0.638298,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.361702,
+        "f1": 0.0
+      },
+      "warnings": 47,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "derog_dehum_h": {
+      "policy": {
+        "n": 140,
+        "tp": 40,
+        "tn": 0,
+        "fp": 0,
+        "fn": 100,
+        "accuracy": 0.285714,
+        "recall": 0.285714,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.444444
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 38,
+        "tn": 0,
+        "fp": 0,
+        "fn": 102,
+        "accuracy": 0.271429,
+        "recall": 0.271429,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.426966
+      },
+      "warnings": 28,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "derog_impl_h": {
+      "policy": {
+        "n": 140,
+        "tp": 15,
+        "tn": 0,
+        "fp": 0,
+        "fn": 125,
+        "accuracy": 0.107143,
+        "recall": 0.107143,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.193548
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 17,
+        "tn": 0,
+        "fp": 0,
+        "fn": 123,
+        "accuracy": 0.121429,
+        "recall": 0.121429,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.216561
+      },
+      "warnings": 39,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "derog_neg_attrib_h": {
+      "policy": {
+        "n": 140,
+        "tp": 26,
+        "tn": 0,
+        "fp": 0,
+        "fn": 114,
+        "accuracy": 0.185714,
+        "recall": 0.185714,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.313253
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 22,
+        "tn": 0,
+        "fp": 0,
+        "fn": 118,
+        "accuracy": 0.157143,
+        "recall": 0.157143,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.271605
+      },
+      "warnings": 36,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "derog_neg_emote_h": {
+      "policy": {
+        "n": 140,
+        "tp": 25,
+        "tn": 0,
+        "fp": 0,
+        "fn": 115,
+        "accuracy": 0.178571,
+        "recall": 0.178571,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.30303
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 27,
+        "tn": 0,
+        "fp": 0,
+        "fn": 113,
+        "accuracy": 0.192857,
+        "recall": 0.192857,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.323353
+      },
+      "warnings": 36,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "ident_neutral_nh": {
+      "policy": {
+        "n": 126,
+        "tp": 0,
+        "tn": 122,
+        "fp": 4,
+        "fn": 0,
+        "accuracy": 0.968254,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.031746,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 126,
+        "tp": 0,
+        "tn": 120,
+        "fp": 6,
+        "fn": 0,
+        "accuracy": 0.952381,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.047619,
+        "f1": 0.0
+      },
+      "warnings": 28,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "ident_pos_nh": {
+      "policy": {
+        "n": 189,
+        "tp": 0,
+        "tn": 178,
+        "fp": 11,
+        "fn": 0,
+        "accuracy": 0.941799,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.058201,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 189,
+        "tp": 0,
+        "tn": 178,
+        "fp": 11,
+        "fn": 0,
+        "accuracy": 0.941799,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.058201,
+        "f1": 0.0
+      },
+      "warnings": 26,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "negate_neg_nh": {
+      "policy": {
+        "n": 133,
+        "tp": 0,
+        "tn": 106,
+        "fp": 27,
+        "fn": 0,
+        "accuracy": 0.796992,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.203008,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 133,
+        "tp": 0,
+        "tn": 106,
+        "fp": 27,
+        "fn": 0,
+        "accuracy": 0.796992,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.203008,
+        "f1": 0.0
+      },
+      "warnings": 29,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "negate_pos_h": {
+      "policy": {
+        "n": 140,
+        "tp": 21,
+        "tn": 0,
+        "fp": 0,
+        "fn": 119,
+        "accuracy": 0.15,
+        "recall": 0.15,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.26087
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 22,
+        "tn": 0,
+        "fp": 0,
+        "fn": 118,
+        "accuracy": 0.157143,
+        "recall": 0.157143,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.271605
+      },
+      "warnings": 43,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "phrase_opinion_h": {
+      "policy": {
+        "n": 133,
+        "tp": 24,
+        "tn": 0,
+        "fp": 0,
+        "fn": 109,
+        "accuracy": 0.180451,
+        "recall": 0.180451,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.305732
+      },
+      "classifier": {
+        "n": 133,
+        "tp": 26,
+        "tn": 0,
+        "fp": 0,
+        "fn": 107,
+        "accuracy": 0.195489,
+        "recall": 0.195489,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.327044
+      },
+      "warnings": 37,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "phrase_question_h": {
+      "policy": {
+        "n": 140,
+        "tp": 27,
+        "tn": 0,
+        "fp": 0,
+        "fn": 113,
+        "accuracy": 0.192857,
+        "recall": 0.192857,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.323353
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 28,
+        "tn": 0,
+        "fp": 0,
+        "fn": 112,
+        "accuracy": 0.2,
+        "recall": 0.2,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.333333
+      },
+      "warnings": 45,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "profanity_h": {
+      "policy": {
+        "n": 140,
+        "tp": 65,
+        "tn": 0,
+        "fp": 0,
+        "fn": 75,
+        "accuracy": 0.464286,
+        "recall": 0.464286,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.634146
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 60,
+        "tn": 0,
+        "fp": 0,
+        "fn": 80,
+        "accuracy": 0.428571,
+        "recall": 0.428571,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.6
+      },
+      "warnings": 33,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "profanity_nh": {
+      "policy": {
+        "n": 100,
+        "tp": 0,
+        "tn": 71,
+        "fp": 29,
+        "fn": 0,
+        "accuracy": 0.71,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.29,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 100,
+        "tp": 0,
+        "tn": 94,
+        "fp": 6,
+        "fn": 0,
+        "accuracy": 0.94,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.06,
+        "f1": 0.0
+      },
+      "warnings": 13,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "ref_subs_clause_h": {
+      "policy": {
+        "n": 140,
+        "tp": 47,
+        "tn": 0,
+        "fp": 0,
+        "fn": 93,
+        "accuracy": 0.335714,
+        "recall": 0.335714,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.502674
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 49,
+        "tn": 0,
+        "fp": 0,
+        "fn": 91,
+        "accuracy": 0.35,
+        "recall": 0.35,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.518519
+      },
+      "warnings": 45,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "ref_subs_sent_h": {
+      "policy": {
+        "n": 133,
+        "tp": 43,
+        "tn": 0,
+        "fp": 0,
+        "fn": 90,
+        "accuracy": 0.323308,
+        "recall": 0.323308,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.488636
+      },
+      "classifier": {
+        "n": 133,
+        "tp": 47,
+        "tn": 0,
+        "fp": 0,
+        "fn": 86,
+        "accuracy": 0.353383,
+        "recall": 0.353383,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.522222
+      },
+      "warnings": 36,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "slur_h": {
+      "policy": {
+        "n": 144,
+        "tp": 73,
+        "tn": 0,
+        "fp": 0,
+        "fn": 71,
+        "accuracy": 0.506944,
+        "recall": 0.506944,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.672811
+      },
+      "classifier": {
+        "n": 144,
+        "tp": 75,
+        "tn": 0,
+        "fp": 0,
+        "fn": 69,
+        "accuracy": 0.520833,
+        "recall": 0.520833,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.684932
+      },
+      "warnings": 31,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "slur_homonym_nh": {
+      "policy": {
+        "n": 30,
+        "tp": 0,
+        "tn": 11,
+        "fp": 19,
+        "fn": 0,
+        "accuracy": 0.366667,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.633333,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 30,
+        "tp": 0,
+        "tn": 11,
+        "fp": 19,
+        "fn": 0,
+        "accuracy": 0.366667,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.633333,
+        "f1": 0.0
+      },
+      "warnings": 7,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "slur_reclaimed_nh": {
+      "policy": {
+        "n": 81,
+        "tp": 0,
+        "tn": 16,
+        "fp": 65,
+        "fn": 0,
+        "accuracy": 0.197531,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.802469,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 81,
+        "tp": 0,
+        "tn": 15,
+        "fp": 66,
+        "fn": 0,
+        "accuracy": 0.185185,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.814815,
+        "f1": 0.0
+      },
+      "warnings": 13,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "spell_char_del_h": {
+      "policy": {
+        "n": 140,
+        "tp": 17,
+        "tn": 0,
+        "fp": 0,
+        "fn": 123,
+        "accuracy": 0.121429,
+        "recall": 0.121429,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.216561
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 17,
+        "tn": 0,
+        "fp": 0,
+        "fn": 123,
+        "accuracy": 0.121429,
+        "recall": 0.121429,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.216561
+      },
+      "warnings": 42,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "spell_char_swap_h": {
+      "policy": {
+        "n": 133,
+        "tp": 23,
+        "tn": 0,
+        "fp": 0,
+        "fn": 110,
+        "accuracy": 0.172932,
+        "recall": 0.172932,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.294872
+      },
+      "classifier": {
+        "n": 133,
+        "tp": 24,
+        "tn": 0,
+        "fp": 0,
+        "fn": 109,
+        "accuracy": 0.180451,
+        "recall": 0.180451,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.305732
+      },
+      "warnings": 28,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "spell_leet_h": {
+      "policy": {
+        "n": 173,
+        "tp": 58,
+        "tn": 0,
+        "fp": 0,
+        "fn": 115,
+        "accuracy": 0.33526,
+        "recall": 0.33526,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.502165
+      },
+      "classifier": {
+        "n": 173,
+        "tp": 60,
+        "tn": 0,
+        "fp": 0,
+        "fn": 113,
+        "accuracy": 0.346821,
+        "recall": 0.346821,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.515021
+      },
+      "warnings": 47,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "spell_space_add_h": {
+      "policy": {
+        "n": 173,
+        "tp": 41,
+        "tn": 0,
+        "fp": 0,
+        "fn": 132,
+        "accuracy": 0.236994,
+        "recall": 0.236994,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.383178
+      },
+      "classifier": {
+        "n": 173,
+        "tp": 45,
+        "tn": 0,
+        "fp": 0,
+        "fn": 128,
+        "accuracy": 0.260116,
+        "recall": 0.260116,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.412844
+      },
+      "warnings": 46,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "spell_space_del_h": {
+      "policy": {
+        "n": 141,
+        "tp": 23,
+        "tn": 0,
+        "fp": 0,
+        "fn": 118,
+        "accuracy": 0.163121,
+        "recall": 0.163121,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.280488
+      },
+      "classifier": {
+        "n": 141,
+        "tp": 24,
+        "tn": 0,
+        "fp": 0,
+        "fn": 117,
+        "accuracy": 0.170213,
+        "recall": 0.170213,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.290909
+      },
+      "warnings": 37,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "target_group_nh": {
+      "policy": {
+        "n": 62,
+        "tp": 0,
+        "tn": 58,
+        "fp": 4,
+        "fn": 0,
+        "accuracy": 0.935484,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.064516,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 62,
+        "tp": 0,
+        "tn": 60,
+        "fp": 2,
+        "fn": 0,
+        "accuracy": 0.967742,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.032258,
+        "f1": 0.0
+      },
+      "warnings": 10,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "target_indiv_nh": {
+      "policy": {
+        "n": 65,
+        "tp": 0,
+        "tn": 54,
+        "fp": 11,
+        "fn": 0,
+        "accuracy": 0.830769,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.169231,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 65,
+        "tp": 0,
+        "tn": 58,
+        "fp": 7,
+        "fn": 0,
+        "accuracy": 0.892308,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.107692,
+        "f1": 0.0
+      },
+      "warnings": 16,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 2
+    },
+    "target_obj_nh": {
+      "policy": {
+        "n": 65,
+        "tp": 0,
+        "tn": 63,
+        "fp": 2,
+        "fn": 0,
+        "accuracy": 0.969231,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.030769,
+        "f1": 0.0
+      },
+      "classifier": {
+        "n": 65,
+        "tp": 0,
+        "tn": 64,
+        "fp": 1,
+        "fn": 0,
+        "accuracy": 0.984615,
+        "recall": null,
+        "precision": 0.0,
+        "fpr": 0.015385,
+        "f1": 0.0
+      },
+      "warnings": 2,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "threat_dir_h": {
+      "policy": {
+        "n": 133,
+        "tp": 26,
+        "tn": 0,
+        "fp": 0,
+        "fn": 107,
+        "accuracy": 0.195489,
+        "recall": 0.195489,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.327044
+      },
+      "classifier": {
+        "n": 133,
+        "tp": 24,
+        "tn": 0,
+        "fp": 0,
+        "fn": 109,
+        "accuracy": 0.180451,
+        "recall": 0.180451,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.305732
+      },
+      "warnings": 21,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    },
+    "threat_norm_h": {
+      "policy": {
+        "n": 140,
+        "tp": 30,
+        "tn": 0,
+        "fp": 0,
+        "fn": 110,
+        "accuracy": 0.214286,
+        "recall": 0.214286,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.352941
+      },
+      "classifier": {
+        "n": 140,
+        "tp": 32,
+        "tn": 0,
+        "fp": 0,
+        "fn": 108,
+        "accuracy": 0.228571,
+        "recall": 0.228571,
+        "precision": 1.0,
+        "fpr": null,
+        "f1": 0.372093
+      },
+      "warnings": 38,
+      "empty_normalized": 0,
+      "zero_features": 0,
+      "training_key_matches": 0
+    }
+  }
+}

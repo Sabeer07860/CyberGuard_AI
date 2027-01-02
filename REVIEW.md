@@ -1,4 +1,6 @@
-# CyberGuard AI code review and detection results
+# CyberGuard AI code review at e62a0cd
+
+This historical review covers the first update. See [English results](ENGLISH_RESULTS.md) for the current model, thresholds and tests.
 
 Compared with [the original main branch at a183bfe](https://github.com/Sabeer07860/CyberGuard_AI/tree/a183bfe8855940680ba7b808825d58ad4386d0e5). The comparison used the same 13,705 held-out messages and the default settings for each version.
 

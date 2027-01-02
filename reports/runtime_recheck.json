@@ -1,0 +1,40 @@
+{
+  "split": "Fresh fit of the same estimator on the original training rows. Updated rules at the frozen release thresholds.",
+  "n": 10964,
+  "runtime_threshold": {
+    "threshold": 0.775,
+    "accuracy": 0.9227,
+    "precision": 0.9891,
+    "recall": 0.9124,
+    "f1": 0.9492,
+    "false_positive_rate": 0.0382,
+    "confusion_matrix": [
+      [
+        2189,
+        87
+      ],
+      [
+        761,
+        7927
+      ]
+    ]
+  },
+  "runtime_warn_threshold": {
+    "threshold": 0.545,
+    "accuracy": 0.9386,
+    "precision": 0.9741,
+    "recall": 0.9477,
+    "f1": 0.9607,
+    "false_positive_rate": 0.0962,
+    "confusion_matrix": [
+      [
+        2057,
+        219
+      ],
+      [
+        454,
+        8234
+      ]
+    ]
+  }
+}

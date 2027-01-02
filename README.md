@@ -1,8 +1,8 @@
 # CyberGuard AI
 
-**Real-time communication. Intelligent protection.**
+**English moderation results** · On 13,705 held-out posts, the updated classifier scored 92.13% and the full decision policy scored 92.01%. [Read the comparison and limits](ENGLISH_RESULTS.md).
 
-CyberGuard AI is an industry-grade real-time private messaging platform with an integrated Machine Learning-based cyber aggression detection system. It combines the UX patterns of modern messaging apps (WhatsApp, Telegram, Discord) with AI-powered content safety — all built on Flask, Socket.IO, MySQL, and scikit-learn.
+CyberGuard AI is a private messaging project built with Flask, Socket.IO, MySQL and scikit-learn. The server checks each outgoing message for aggression before delivery.
 
 ---
 
@@ -31,7 +31,7 @@ CyberGuard AI is an industry-grade real-time private messaging platform with an 
 
 ## Project Overview
 
-CyberGuard AI checks outgoing messages with phrase rules, recent sender history, a scikit-learn voting classifier and an 11-class subtype model. Blocked messages create a violation and a sender alert. The recipient sees only a placeholder. The database stores the original message for auditing.
+CyberGuard AI checks outgoing messages with phrase rules, recent sender history, a multinomial logistic regression classifier and a separate 11-class model for reporting abuse categories. Blocked messages create a violation and a sender alert. The recipient sees only a placeholder. The database stores the original message for auditing.
 
 The pipeline balances strict safety on unambiguous threats with **contextual classification** on ambiguous wording. For example:
 
@@ -39,7 +39,7 @@ The pipeline balances strict safety on unambiguous threats with **contextual cla
 - `"Dont kill yourself working late tonight"` → **ALLOW** (safe idiom)
 - `"he told me fuck you"` → **WARN** (framed reported speech — not hard-blocked)
 - `"You are a fucking waste of oxygen"` / `"unalive yourself"` → **BLOCK** (`CRITICAL` / `SEVERE_THREAT`)
-- `"kill"` followed by `"yourself"` → **BLOCK** (`context` / split-message evasion)
+- `"I will"` followed by `"hurt"` and `"you"` → **BLOCK** (`context` / split-message evasion)
 
 ---
 
@@ -69,8 +69,8 @@ The pipeline balances strict safety on unambiguous threats with **contextual cla
 - Real-time checks for each outgoing message
 - Shared normalization (`text_preprocessing.py`) handling HTML entities, zero-width chars, combining diacritics, Cyrillic/Greek homoglyphs, asterisk-censored words (`f**k`, `k*ll`), stretched unnatural doubles (`stuuuupid` → `stupid` while keeping valid doubles like `fool`/`good`/`boss`), joined threats (`killyourself`, `godie`), abbreviations (`stfu`, `gtfo`), leetspeak (`s t 0 p 1 d`, `@$$hole`), and high-signal emojis
 - Runtime hardening for coded/algospeak self-harm (`unalive yourself`, `infinite nap`, `uninstall life`), partial-space splitting (`s t up i d`), standalone slurs (`stupid`, `fool`, etc.), indirect competence/dismissal abuse, hostile emoji combos, British & colloquial directed insults (`dumbass`, `waste fellow`, `prat`, etc.), and Hinglish/Tenglish slurs (`vedhava`, `gadha`, `moosuko`, `chup reh`, `chutiya`, `erripuka`, etc.)
-- **Multi-turn conversation context** (thread-safe in-memory ring buffer in `app.py`) catching 2–4 message split-smuggling (`"kill"` → `"yourself"`, `"kill"` → `"your"` → `"self"`) and post-block escalation (`"do it"`, `"cry about it"`)
-- A soft voting classifier averages three probability estimates using binary word features and character TF-IDF. The application blocks at 0.840 and warns at 0.665 by default.
+- **Multi-turn conversation context** (thread-safe in-memory ring buffer in `app.py`) catching 2–4 message split-smuggling (`"go"` → `"die"`, `"I will"` → `"hurt"` → `"you"`) and post-block escalation (`"do it"`, `"cry about it"`)
+- Multinomial logistic regression learns one safe class and 13 abuse labels from binary word features and character TF-IDF. The risk score is the sum of the 13 abuse probabilities. The application blocks at 0.775 and warns at 0.545 by default.
 - **3-tier moderation output (`ALLOW / WARN / BLOCK`)**, severity levels (`NONE / LOW / MEDIUM / HIGH / CRITICAL`), soft-warning toast (`message_warning`), human-readable `explanation`, and an 11-class subtype classifier (`model/category_model.pkl`) run only on warned/blocked messages
 - AI Safety Alert modal displaying `category`, `severity`, `violations`, and `reason`
 - Atomic violation tracking (`persist_blocked_message` with `FOR UPDATE` locking) and risk levels (`LOW → MEDIUM → HIGH → CRITICAL`)
@@ -117,11 +117,11 @@ Stage 1.5: Direct Abuse, Hostile Emojis & Multilingual ──► BLOCK (HIGH / D
 Stage 1.75: Multi-Turn Context & Escalation          ──► BLOCK (HIGH/CRITICAL / ESCALATION)
   │ (split-message smuggling & post-block hostile follow-ups)
   ▼
-Stage 2: Binary words + character TF-IDF → SoftVote(LRu+CalLR+SVC)
+Stage 2: Binary words + character TF-IDF → 1 − P(safe), adjusted for reported speech
   │
-  ├── p < 0.665  ──────────────────────────────► ALLOW (Deliver)
-  ├── 0.665 ≤ p < 0.840  ──────────────────────► WARN  (Allow + Low Severity + Subtype)
-  └── p ≥ 0.840  ──────────────────────────────► BLOCK (Subtype + Severity + Explanation
+  ├── p < 0.545  ──────────────────────────────► ALLOW (Deliver)
+  ├── 0.545 ≤ p < 0.775  ──────────────────────► WARN  (Allow + Low Severity + Subtype)
+  └── p ≥ 0.775  ──────────────────────────────► BLOCK (Subtype + Severity + Explanation
                                                         + Violation + Store)
 ```
 
@@ -151,6 +151,9 @@ cyberguard-ai/
 ├── text_preprocessing.py     # Shared text normalization (train/eval/serve)
 ├── prepare_dataset.py        # Reproducible clean dataset builder from raw sources
 ├── train_model.py            # Training, calibration, CV, benchmarking & subtype head
+├── subtype_detector.py       # Maps the trained classes to safe and aggressive scores
+├── evaluate_english.py       # English HateCheck diagnostic with a local CSV
+├── evaluate_india.py         # Indian chat examples and Romanized Hindi HateCheck
 ├── evaluate_model.py         # Holdout reproducibility, plots & 49-case regression suite
 ├── demo_review.py            # Review demo (frozen model SHA-256 + red-team + multi-turn)
 ├── requirements.txt          # Python dependencies
@@ -158,7 +161,7 @@ cyberguard-ai/
 ├── README.md
 │
 ├── model/
-│   ├── model.pkl             # Soft voting classifier (scikit-learn 1.10.0)
+│   ├── model.pkl             # SubtypeDetector (scikit-learn 1.10.0)
 │   ├── vectorizer.pkl        # Binary words + char TF-IDF (160,883 features)
 │   ├── category_model.pkl    # Secondary 11-class abuse subtype classifier
 │   ├── model_metadata.json   # Split sizes, thresholds, metrics & CV metadata
@@ -293,7 +296,7 @@ The application uses the trained artifacts in `model/`. Install the pinned sciki
   1. **Stage 1 (`SEVERE_THREAT`, `CRITICAL`):** Unconditional hard-block for direct, indirect, coded/algospeak (`unalive yourself`, `infinite nap`, `uninstall life`, `toaster bath`), partial-space (`k i ll yourself`), and stalking/doxxing threats (with a narrow safe-idiom guard for `"don't kill yourself working/studying/trying"`).
   2. **Stage 1.5 (`DIRECT_ABUSE`, `HIGH`):** Targeted directed-insult rules, partial-space split-word reconstruction (`s t up i d` → `stupid`), standalone slurs (`stupid`, `fool`, etc.), compact evasion (`fu ck yo u`, `f@ck you`, `a55hole`), text-speak (`u r a l0s3r`), hostile emojis (`🖕`, `🔪🩸`, `you are a 🤡`), and Hinglish/Tenglish slurs/insults — with a tight reported-speech guard (`"he told me"`, `"the word"` single-word meta-reference) that never exempts full second-person attacks.
   3. **Recent context** checks up to three previous messages from the same sender to the same recipient within 120 seconds. This catches split threats and post-block escalation. A process keeps at most 4,096 active pairs and discards the text of blocked messages from this buffer.
-  4. **Machine learning** combines word n-grams of length 1–3 (binary, weight 0.25) with character TF-IDF n-grams of length 3–5. A soft vote combines logistic regression, calibrated balanced logistic regression and a calibrated linear SVM. Reported speech receives a 0.05 decision margin. The subtype classifier runs for ML warnings and blocks.
+  4. **Machine learning** combines word n-grams of length 1–3 (binary, weight 0.25) with character TF-IDF n-grams of length 3–5. The model learns subtypes during training and only needs text at inference. It returns 1 − P(safe) as the risk. Recognised short reports of insults receive a 0.25 margin and other matching reports receive 0.05. The margin only changes the score used for the decision. The subtype classifier runs for ML warnings and blocks.
 
 ### Rebuild Dataset
 
@@ -301,15 +304,15 @@ The application uses the trained artifacts in `model/`. Install the pinned sciki
 python prepare_dataset.py
 ```
 
-Builds `datasets/cleaned_dataset.csv` (`68,522` deduplicated rows after preprocessing with `source` and `subtype` columns) and `datasets/dataset_report.json` from the raw sources (fixing misspelled `Not-Bullying` labels in `dataset1`, dropping noisy `other_cyberbullying` and `#mkr` artifacts in `dataset2`, and filtering `dataset4` by `>= 0.66` annotator agreement).
+Builds `datasets/cleaned_dataset.csv` (the packaged CSV has 68,534 rows, of which 68,522 survive training-time cleaning and deduplication) and `datasets/dataset_report.json` from the raw sources (fixing misspelled `Not-Bullying` labels in `dataset1`, dropping noisy `other_cyberbullying` and `#mkr` artifacts in `dataset2`, and filtering `dataset4` by `>= 0.66` annotator agreement).
 
 ### Train & Benchmark
 
 ```bash
-python train_model.py --binary-words --dataset1-weight 1.5
+python train_model.py --binary-words --dataset1-weight 1.5 --skip-cv
 ```
 
-This command compares seven classifiers with the shipped feature configuration and trains the subtype classifier. Omit `--binary-words` to search more feature configurations. The trainer fits 57 additional safe examples and 34 additional abusive examples on the training partitions. It tunes thresholds on the validation split and checks the false-positive budget again with rules enabled. Use `--no-export` to benchmark without replacing the models. Normal exports back up the previous models to `model/backups/`.
+This command compares eight classifiers with the shipped feature configuration and trains the separate subtype classifier. Remove `--skip-cv` for an optional five-fold summary. Omit `--binary-words` to search more feature configurations. The trainer fits 57 additional safe examples and 34 additional abusive examples on the training partitions. It tunes thresholds on the validation split and checks the false-positive budget again with rules enabled. Use `--no-export` to benchmark without replacing the models. Normal exports back up the previous models to `model/backups/`.
 
 ### Evaluate & Review Demo
 
@@ -321,7 +324,7 @@ python demo_review.py      # Review demo: frozen model SHA-256 + red-team + mult
 
 Add `--no-plots` to avoid rewriting the plots and benchmark files. Evaluation fails if the stored classifier metrics do not match the holdout or any of the 49 routing cases fail. The routing suite and demo include curated examples and are separate from the holdout.
 
-The trained classifier scored **90.54% accuracy** and **89.27% recall** on 13,705 held-out messages at its own 0.830 threshold. The live policy uses 0.840 because rules also block some messages. See [the review](REVIEW.md) for the end-to-end results and limitations.
+The classifier scored **92.13% accuracy** and **91.26% recall** on 13,705 held-out messages at its own 0.770 threshold. The app uses 0.775 because rules also block some messages. Its accuracy was 92.01% with 91.22% recall. See [English results](ENGLISH_RESULTS.md) and [Indian chat checks](INDIAN_EVALUATION.md) for test coverage and limitations.
 
 ---
 
@@ -355,8 +358,8 @@ All settings are in `.env` (copy from `.env.example`):
 | `MYSQL_PASSWORD` | (empty) | MySQL password |
 | `MYSQL_DB` | cyber_aggression_copy | Database name (must match `database/schema.sql`) |
 | `MYSQL_PORT` | 3306 | MySQL port |
-| `AGGRESSION_THRESHOLD` | `0.840` (from metadata) | Optional ML hard-block threshold override (0–1) |
-| `WARN_THRESHOLD` | `0.665` (from metadata) | Optional ML soft-warning threshold override (0–1) |
+| `AGGRESSION_THRESHOLD` | `0.775` (from metadata) | Optional ML hard-block threshold override (0–1) |
+| `WARN_THRESHOLD` | `0.545` (from metadata) | Optional ML soft-warning threshold override (0–1) |
 | `HOST` | `0.0.0.0` | Server bind host (`127.0.0.1` for local-only) |
 | `DEBUG` | `false` | Flask/Socket.IO debug mode (`true`/`false`) |
 | `CORS_ALLOWED_ORIGINS` | (empty / same-origin) | Comma-separated allowed Socket.IO origins |
@@ -478,7 +481,7 @@ All settings are in `.env` (copy from `.env.example`):
 
 ### Model Not Loading
 - Ensure `model/model.pkl` and `model/vectorizer.pkl` exist (and optional `model/category_model.pkl` for subtype tagging)
-- If missing, run `python train_model.py --binary-words --dataset1-weight 1.5` (automatically backs up any existing artifacts to `model/backups/`)
+- If missing, run `python train_model.py --binary-words --dataset1-weight 1.5 --skip-cv` (automatically backs up any existing artifacts to `model/backups/`)
 - The app reads the validated thresholds from `model/model_metadata.json` unless `AGGRESSION_THRESHOLD` / `WARN_THRESHOLD` are explicitly set in `.env`
 
 ### Eventlet Installation Issues (Windows)

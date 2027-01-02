@@ -50,6 +50,7 @@ from sklearn.naive_bayes import ComplementNB
 from sklearn.pipeline import FeatureUnion
 from sklearn.svm import LinearSVC
 
+from subtype_detector import SubtypeDetector
 from text_preprocessing import preprocess_for_ml
 
 
@@ -769,16 +770,21 @@ def run_cv_summary(
     full_train_features,
     full_train_labels: np.ndarray,
     full_train_weights: np.ndarray,
+    subtypes=None,
 ) -> dict:
     """5-fold stratified CV on the full training partition to verify stability."""
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    params = {"sample_weight": full_train_weights}
+    if subtypes is not None:
+        # scikit-learn slices this fit parameter along with the fold indices.
+        params["subtypes"] = subtypes
     scores = cross_validate(
         factory(),
         full_train_features,
         full_train_labels,
         cv=cv,
         scoring=("roc_auc", "average_precision", "f1", "neg_brier_score"),
-        params={"sample_weight": full_train_weights},
+        params=params,
         n_jobs=1,
     )
     return {
@@ -1040,23 +1046,38 @@ def main() -> None:
         ),
     ]
 
+    # Preserve row alignment after augmentation. The binary label marks
+    # all safe rows, including added hard negatives, inside SubtypeDetector.
+    fit_tags = [subtypes[i] for i in fit_indices] + ["general"] * (fit_added_neg + fit_added_pos)
+    train_tags = raw_train_subtypes + ["general"] * (train_added_neg + train_added_pos)
+    if len({tag for tag, label in zip(fit_tags, fit_labels, strict=True) if label and tag != "general"}) > 1:
+        model_specs.append((
+            "subtype_detector", "Multinomial LR (safe + subtypes)",
+            lambda: SubtypeDetector(
+                LogisticRegression(C=2.0, solver="lbfgs", max_iter=250, tol=5e-5,
+                                   random_state=RANDOM_STATE),
+            ),
+        ))
+
     benchmark_results = []
     fitted_final_models = {}
     val_probabilities_map = {}
     test_probabilities_map = {}
 
-    print("\nBenchmarking 7 classifiers on held-out test set...")
+    print(f"\nBenchmarking {len(model_specs)} classifiers on held-out test set...")
     for model_key, display_name, factory in model_specs:
         t0 = time.perf_counter()
         val_clf = factory()
-        val_clf.fit(fit_features, fit_labels, sample_weight=fit_weights)
+        fit_params = {"subtypes": fit_tags} if model_key == "subtype_detector" else {}
+        val_clf.fit(fit_features, fit_labels, sample_weight=fit_weights, **fit_params)
         val_probs = aggressive_probabilities(val_clf, val_features)
         calibrated_threshold, val_metrics = choose_threshold(
             validation_labels, val_probs, max_fpr=args.max_fpr
         )
 
         final_clf = factory()
-        final_clf.fit(full_train_features, full_train_labels, sample_weight=full_train_weights)
+        train_params = {"subtypes": train_tags} if model_key == "subtype_detector" else {}
+        final_clf.fit(full_train_features, full_train_labels, sample_weight=full_train_weights, **train_params)
         train_time_s = round(time.perf_counter() - t0, 2)
 
         test_probs = aggressive_probabilities(final_clf, test_features)
@@ -1175,7 +1196,8 @@ def main() -> None:
     if not args.skip_cv:
         print("\nRunning 5-fold Stratified CV on full training partition...")
         cv_summary = run_cv_summary(
-            winning_factory, full_train_features, full_train_labels, full_train_weights
+            winning_factory, full_train_features, full_train_labels, full_train_weights,
+            subtypes=train_tags if winning_key == "subtype_detector" else None,
         )
         print(
             f"  5-fold CV | AUC={cv_summary['roc_auc_mean']:.4f}±{cv_summary['roc_auc_std']:.4f} "
