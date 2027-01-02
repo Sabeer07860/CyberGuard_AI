@@ -533,6 +533,15 @@ socketio.run(app, host="0.0.0.0", port=5001, debug=True)
 
 ---
 
+## Credits and data sources
+
+The team shares four raw CSV files and the legacy `merged_dataset.csv` with our teammate’s [Cyber Aggression Detection Chat Application](https://github.com/shaikirfan2904-hub/Cyber-Aggression-Detection-Chat-Application/tree/e8a4fc1b2d7313b94c2ce2efca40d4ed597e57b1/datasets). CyberGuard trains from `datasets/cleaned_dataset.csv`. See [the preparation script](prepare_dataset.py) and [the dataset report](datasets/dataset_report.json) for filtering and label handling.
+
+- **Dataset 4** matches [the labelled data](https://github.com/t-davidson/hate-speech-and-offensive-language/blob/master/data/labeled_data.csv) from Thomas Davidson, Dana Warmsley, Michael Macy and Ingmar Weber (2017), [Automated Hate Speech Detection and the Problem of Offensive Language](https://ojs.aaai.org/index.php/ICWSM/article/view/14955), ICWSM.
+- **Datasets 1–3** came from the shared project collection. Their original publisher details and redistribution terms still need verification. The default pipeline excludes dataset 3.
+- **Evaluation data** is documented in [the test fixtures](tests/fixtures/README.md) and [the English evaluation](ENGLISH_RESULTS.md).
+- **Third-party notices** for the bundled Socket.IO 4.8.3 client and the Davidson research repository appear in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## License
 
 This project is built for educational and research purposes.
